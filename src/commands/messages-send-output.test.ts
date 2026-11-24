@@ -91,6 +91,59 @@ describe('messages send delivered-message output', () => {
     expect(stdout).toContain('Message timestamp: 1712345678.000100\n');
   });
 
+  it('turns off link and media unfurling only when --no-unfurl is given', async () => {
+    await send(['--recipient-id', 'C0123456789', '--message', 'see https://example.com', '--no-unfurl']);
+
+    expect(calls).toStrictEqual([
+      {
+        method: 'postMessage',
+        args: [
+          'C0123456789',
+          'see https://example.com',
+          { thread_ts: undefined, blocks: undefined, unfurl_links: false, unfurl_media: false },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps the blocks and turns off unfurling for --blocks with --no-unfurl', async () => {
+    await send(['--recipient-id', 'C0123456789', '--message', 'hi', '--blocks', '[{"type":"divider"}]', '--no-unfurl']);
+
+    expect(calls[0].args).toStrictEqual([
+      'C0123456789',
+      'hi',
+      { thread_ts: undefined, blocks: [{ type: 'divider' }], unfurl_links: false, unfurl_media: false },
+    ]);
+  });
+
+  it('combines --broadcast and --no-unfurl on one thread reply', async () => {
+    await send([
+      '--recipient-id', 'C0123456789', '--message', 'hi', '--thread-ts', '1712345678.000001',
+      '--broadcast', '--no-unfurl',
+    ]);
+
+    expect(calls[0].args).toStrictEqual([
+      'C0123456789',
+      'hi',
+      {
+        thread_ts: '1712345678.000001',
+        blocks: undefined,
+        reply_broadcast: true,
+        unfurl_links: false,
+        unfurl_media: false,
+      },
+    ]);
+  });
+
+  it('turns off unfurling in a --users group DM with --no-unfurl', async () => {
+    await send(['--users', 'U1111111111,U2222222222', '--message', 'hi', '--no-unfurl']);
+
+    expect(calls[1]).toStrictEqual({
+      method: 'postMessage',
+      args: ['G0123456789', 'hi', { thread_ts: undefined, blocks: undefined, unfurl_links: false, unfurl_media: false }],
+    });
+  });
+
   it('opens the DM of a user recipient before posting', async () => {
     await send(['--recipient-id', 'U0123456789', '--message', 'hi']);
 

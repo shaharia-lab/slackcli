@@ -9,7 +9,7 @@
 import type { Ora } from 'ora';
 import { SlackAuthError } from './auth-errors.ts';
 import { CliError, type ErrorCode } from './cli-errors.ts';
-import { error as printError } from './formatter.ts';
+import { error as printError, hint as printHint } from './formatter.ts';
 import { redactText } from './logs.ts';
 import { SlackTransportError } from './slack-client.ts';
 import { SlackUrlParseError } from './slack-url-parser.ts';
@@ -149,7 +149,7 @@ function classify(err: unknown): Classified {
     return { code: SLACK_CODE_MAP[slackError] ?? 'unknown', message: messageOf(err), slackError };
   }
   if (err instanceof SlackTransportError) {
-    return { code: transportCode(err), message: messageOf(err) };
+    return { code: transportCode(err), message: messageOf(err), hint: err.hint };
   }
   return { code: 'unknown', message: messageOf(err) };
 }
@@ -186,7 +186,7 @@ export interface FailCommandOptions {
   spinner?: Pick<Ora, 'fail' | 'stop'>;
   /** Text mode: the spinner's failure line, printed above the error. */
   context?: string;
-  /** Text mode: the dim line under the error. Under `--json`, used when the error carries no hint of its own. */
+  /** The dim line under the error in text mode, and `hint` under `--json`; in both, an error's own hint wins (in text mode, only a transport error's). */
   hint?: string;
   /** Replaces the error's own message, in both modes. */
   message?: string;
@@ -220,12 +220,17 @@ export function failCommand(err: unknown, options: FailCommandOptions = {}): voi
   }
 
   const message = options.message ?? messageOf(err);
+  // A transport error's own hint wins over the call site's, as under --json:
+  // it names the recovery a rejected browser session needs (#568), where a
+  // call site can only offer a generic hint. No other error's hint reaches text.
+  const textHint = (err instanceof SlackTransportError ? err.hint : undefined) ?? hint;
   if (spinner && context === undefined) {
     spinner.fail(message);
+    if (textHint) printHint(textHint);
     return;
   }
   spinner?.fail(context);
-  printError(message, hint);
+  printError(message, textHint);
 }
 
 // Set once per run from the program's preAction hook, for the last-resort

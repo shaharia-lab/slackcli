@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { SlackClient, SlackTransportError } from './slack-client.ts';
+import { SlackClient, SlackTransportError, browserSessionRejectedHint } from './slack-client.ts';
 import { RateLimiter } from './rate-limiter.ts';
 import { InvalidInputError } from './cli-errors.ts';
 import { fakeSlackFetch } from '../test-support/fake-slack.ts';
@@ -200,6 +200,40 @@ describe('browser-auth error contract', () => {
     expect(error.message).toBe('Slack API error: HTTP error! status: 503');
     expect(error.httpStatus).toBe(503);
     expect(error.retryAfterMs).toBeUndefined();
+  });
+
+  it.each([401, 403])('names a fresh login as the fix for an HTTP %p, keeping the status (#568)', async (status) => {
+    answerWith(() => new Response('denied', { status }));
+
+    const error = await failureOf(client().request('auth.test', {}));
+
+    expect(error).toBeInstanceOf(SlackTransportError);
+    expect(error.message).toBe(`Slack API error: HTTP error! status: ${status}`);
+    expect(error.httpStatus).toBe(status);
+    expect(error.hint).toBe(browserSessionRejectedHint(status));
+    expect(error.hint).toContain(`HTTP ${status}`);
+    expect(error.hint).toContain('slackcli auth login-auto');
+    expect(error.hint).toContain('slackcli auth parse-curl');
+  });
+
+  it.each([400, 404, 429, 500, 503])('gives an HTTP %p no session hint', async (status) => {
+    answerWith(() => new Response('nope', { status }));
+
+    const error = await failureOf(client().request('auth.test', {}));
+
+    expect(error).toBeInstanceOf(SlackTransportError);
+    expect(error.hint).toBeUndefined();
+  });
+
+  it('gives a network failure no session hint', async () => {
+    globalThis.fetch = (async (): Promise<Response> => {
+      throw new TypeError('network down');
+    }) as unknown as typeof fetch;
+
+    const error = await failureOf(client().request('auth.test', {}));
+
+    expect(error.networkError).toBe(true);
+    expect(error.hint).toBeUndefined();
   });
 
   it('wraps an ok:false payload as a Slack API error that carries the payload', async () => {

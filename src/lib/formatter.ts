@@ -427,11 +427,16 @@ export function success(message: string): void {
 }
 
 // Error message
-export function error(message: string, hint?: string): void {
+export function error(message: string, hintText?: string): void {
   console.error(chalk.red('❌ Error:'), message);
-  if (hint) {
-    console.error(chalk.dim(`   ${hint}`));
+  if (hintText) {
+    hint(hintText);
   }
+}
+
+// The dim line under an error that says what to do next
+export function hint(text: string): void {
+  console.error(chalk.dim(`   ${text}`));
 }
 
 // Info message

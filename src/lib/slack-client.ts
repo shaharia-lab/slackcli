@@ -51,7 +51,9 @@ export interface SlackClientOptions {
 /**
  * A browser-auth call that failed below the Slack API: a non-2xx response or a
  * `fetch` that never got one. Carries what the retry policy needs; the message
- * keeps the `Slack API error: …` shape every other failure has.
+ * keeps the `Slack API error: …` shape every other failure has. `hint` says
+ * what to do next when the status points somewhere more specific than the
+ * connection.
  */
 export class SlackTransportError extends Error {
   constructor(
@@ -59,6 +61,7 @@ export class SlackTransportError extends Error {
     readonly httpStatus: number | undefined,
     readonly retryAfterMs: number | undefined,
     readonly networkError: boolean,
+    readonly hint?: string,
   ) {
     super(message);
     this.name = 'SlackTransportError';
@@ -114,6 +117,20 @@ function buildBrowserBody(
   return { body: new URLSearchParams(formParams), contentType: 'application/x-www-form-urlencoded' };
 }
 
+/**
+ * Whether an HTTP status on a browser-auth call means Slack refused the session
+ * itself, as it does once a captured cookie such as `dbd` expires (#568).
+ */
+export function isBrowserSessionRejection(httpStatus: number | undefined): boolean {
+  return httpStatus === 401 || httpStatus === 403;
+}
+
+/** What to do when Slack refuses a browser session with `httpStatus`. */
+export function browserSessionRejectedHint(httpStatus: number): string {
+  return `Slack refused the browser session (HTTP ${httpStatus}), most likely because it expired. ` +
+    'Run "slackcli auth login-auto" to capture a fresh one, or import a new cURL command with "slackcli auth parse-curl".';
+}
+
 // The error for a non-2xx browser-auth response. Best effort on the body: one
 // that already errored rejects its cancel(), and that must not replace the
 // transport error the retry policy acts on.
@@ -132,6 +149,7 @@ async function transportErrorFor(response: Response): Promise<SlackTransportErro
     response.status,
     parseRetryAfter(response.headers.get('retry-after')),
     false,
+    isBrowserSessionRejection(response.status) ? browserSessionRejectedHint(response.status) : undefined,
   );
 }
 

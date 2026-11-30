@@ -346,6 +346,15 @@ Three modules, in order:
    degrades to whatever interception found rather than failing the run. Last,
    it reads the page's `navigator.userAgent`; see below.
 
+**Shutdown order keeps the session on disk.** The profile persists so that later
+runs need no sign-in, which only works if the cookies Chrome wrote during the
+run reach `Default/Cookies`. `openBrowserSession().stop` first asks the browser
+to quit with `Browser.close`; when that is acknowledged, `stopBrowserProcess()`
+gives it `BROWSER_EXIT_GRACE_MS` to exit on its own before sending any signal.
+A SIGTERM during that shutdown discards the run's cookie changes on Chrome 158
+(#569). Only a browser that refuses or ignores the request is escalated to
+SIGTERM, then SIGKILL, and the profile's leftover helpers are swept last.
+
 **The session's User-Agent is part of the session.** Calling Slack with browser
 tokens under a different User-Agent looks like the session replayed from a
 second client, and stricter workspaces sign the account out everywhere (#105).

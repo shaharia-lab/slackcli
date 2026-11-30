@@ -34,7 +34,7 @@ export type BrowserLaunchResult =
       port: number;
       executable: string;
       /** Terminate the browser. Idempotent; escalates to SIGKILL. */
-      stop: () => Promise<void>;
+      stop: (options?: StopOptions) => Promise<void>;
     }
   | { ok: false; reason: BrowserLaunchFailure; message: string };
 
@@ -299,6 +299,93 @@ export function signalBrowserTree(
   if (signal === 'SIGKILL') (deps.sweep ?? sweepProfileHelpers)(profileDir);
 }
 
+export interface StopOptions {
+  /**
+   * How long to wait for the browser to exit on its own before signalling it.
+   * Pass it only once the browser has been asked to quit (an acknowledged
+   * `Browser.close`); without such a request nothing will make it exit.
+   */
+  exitGraceMs?: number;
+}
+
+/** Seams for `stopBrowserProcess()`; tests replace them. */
+export interface StopDeps {
+  signal?: (signal: NodeJS.Signals) => void;
+  sweep?: (profileDir: string) => void;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Poll until the browser exits or `ms` runs out; true if it exited. */
+async function waitForExit(
+  child: Pick<ChildProcess, 'exitCode' | 'signalCode'>,
+  ms: number,
+  sleepFn: (ms: number) => Promise<void>
+): Promise<boolean> {
+  for (let waited = 0; waited < ms; waited += 100) {
+    if (hasExited(child)) return true;
+    await sleepFn(100);
+  }
+  return hasExited(child);
+}
+
+/**
+ * Shut the browser down and reap whatever it leaves behind. Exported for tests.
+ *
+ * With `exitGraceMs`, a browser that is already quitting gets that long to
+ * finish before any signal reaches it. A SIGTERM sent while Chrome is still
+ * shutting down after `Browser.close` discards cookie changes from the run
+ * (Chrome 158 on macOS, #569), so the session saved on sign-in never reaches
+ * the profile and the next run asks for sign-in again.
+ */
+export async function stopBrowserProcess(
+  child: Pick<ChildProcess, 'pid' | 'kill' | 'exitCode' | 'signalCode'>,
+  profileDir: string,
+  options: StopOptions = {},
+  deps: StopDeps = {}
+): Promise<void> {
+  const signalTree = deps.signal ?? ((signal: NodeJS.Signals) => signalBrowserTree(child, profileDir, signal));
+  const sweep = deps.sweep ?? sweepProfileHelpers;
+  const sleepFn = deps.sleep ?? sleep;
+
+  const graceMs = options.exitGraceMs ?? 0;
+  if (graceMs > 0 && (await waitForExit(child, graceMs, sleepFn))) {
+    // It quit on its own. Its helpers are still finishing their own shutdown
+    // for a moment, so give them the same pause before reaping the residue
+    // rather than killing them the instant the parent is gone.
+    // No signal here: the parent is gone, and on Windows taskkill against its
+    // now-free PID could hit an unrelated process.
+    logger.debug('Browser exited on its own after close', { grace_ms: graceMs });
+    await sleepFn(300);
+    sweep(profileDir);
+    return;
+  }
+
+  if (hasExited(child)) {
+    // The parent is gone but helpers may not be; sweep the group regardless.
+    signalTree('SIGKILL');
+    return;
+  }
+
+  if (graceMs > 0) {
+    logger.warn('Browser still running {grace_ms} ms after close; terminating', { grace_ms: graceMs });
+  }
+  // Fallback for a browser that was never asked to quit, or did not exit within
+  // the grace: SIGTERM before SIGKILL. It must not cut into a shutdown that
+  // `Browser.close` started, which is what the grace is for (#569).
+  signalTree('SIGTERM');
+  await waitForExit(child, 3_000, sleepFn);
+  signalTree('SIGKILL');
+
+  // Chrome leaves a `--type=utility` helper behind even after closing itself
+  // cleanly, so one targeted sweep clears the residue. Order matters: this
+  // runs only AFTER the browser has shut down and released its profile
+  // locks. Sweeping *instead of* a clean shutdown leaves the profile in a
+  // state Chrome refuses to reopen (exit 13, "profile in use"), which broke
+  // login entirely when it was tried the other way round.
+  await sleepFn(300);
+  sweep(profileDir);
+}
+
 /**
  * The browser's argv for this launch, or the refusal to return when the start
  * URL is unsafe. Exported for tests.
@@ -496,31 +583,9 @@ export async function launchBrowser(
     exitedEarly = true;
   });
 
-  const stop = async (): Promise<void> => {
+  const stop = async (stopOptions: StopOptions = {}): Promise<void> => {
     unregisterReap();
-    if (hasExited(child)) {
-      // The parent is gone but helpers may not be; sweep the group regardless.
-      signalTree('SIGKILL');
-      return;
-    }
-
-    // SIGTERM first so the browser flushes its profile — the session cookies
-    // and localConfig_v2 we depend on next run live there.
-    signalTree('SIGTERM');
-    for (let i = 0; i < 30; i++) {
-      if (hasExited(child)) break;
-      await sleep(100);
-    }
-    signalTree('SIGKILL');
-
-    // Chrome leaves a `--type=utility` helper behind even after closing itself
-    // cleanly, so one targeted sweep clears the residue. Order matters: this
-    // runs only AFTER the browser has shut down and released its profile
-    // locks. Sweeping *instead of* a clean shutdown leaves the profile in a
-    // state Chrome refuses to reopen (exit 13, "profile in use"), which broke
-    // login entirely when it was tried the other way round.
-    await sleep(300);
-    sweepProfileHelpers(profileDir);
+    await stopBrowserProcess(child, profileDir, stopOptions);
   };
 
   const launchedAt = Date.now();

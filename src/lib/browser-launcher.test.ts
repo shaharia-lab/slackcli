@@ -18,6 +18,7 @@ import {
   PROFILE_FORMAT,
   hasExited,
   signalBrowserTree,
+  stopBrowserProcess,
   buildLaunchArgs,
 } from './browser-launcher';
 
@@ -291,6 +292,90 @@ describe('signalBrowserTree', () => {
         },
       })
     ).not.toThrow();
+  });
+});
+
+describe('stopBrowserProcess', () => {
+  /**
+   * A browser that exits after `exitAfterMs` of simulated time, or when it is
+   * sent one of `exitsOn`. Time only advances through the injected sleep, so
+   * every test runs instantly and records the exact order of events.
+   */
+  function fakeBrowser(opts: { exitAfterMs?: number; exitsOn?: NodeJS.Signals[]; exited?: boolean } = {}) {
+    const events: string[] = [];
+    let now = 0;
+    const child = {
+      pid: 42,
+      exitCode: opts.exited ? 0 : (null as number | null),
+      signalCode: null as NodeJS.Signals | null,
+      kill: () => true,
+    };
+    const exit = () => {
+      if (child.exitCode === null) {
+        child.exitCode = 0;
+        events.push(`exit@${now}`);
+      }
+    };
+    const deps = {
+      signal: (signal: NodeJS.Signals) => {
+        events.push(`${signal}@${now}`);
+        if (opts.exitsOn?.includes(signal)) exit();
+      },
+      sweep: (dir: string) => {
+        events.push(`sweep:${dir}@${now}`);
+      },
+      sleep: async (ms: number) => {
+        now += ms;
+        if (opts.exitAfterMs !== undefined && now >= opts.exitAfterMs) exit();
+      },
+    };
+    return { child, deps, events };
+  }
+
+  it('sends no signal to a browser that exits on its own within the grace', async () => {
+    const { child, deps, events } = fakeBrowser({ exitAfterMs: 200 });
+    await stopBrowserProcess(child, '/p', { exitGraceMs: 5_000 }, deps);
+    // No SIGTERM at all: it is what loses the cookies Chrome is still writing
+    // (#569). Leftover helpers are reaped only after a pause.
+    expect(events).toEqual(['exit@200', 'sweep:/p@500']);
+  });
+
+  it('escalates to SIGTERM and SIGKILL when the grace runs out', async () => {
+    const { child, deps, events } = fakeBrowser({ exitsOn: ['SIGTERM'] });
+    await stopBrowserProcess(child, '/p', { exitGraceMs: 1_000 }, deps);
+    expect(events).toEqual(['SIGTERM@1000', 'exit@1000', 'SIGKILL@1000', 'sweep:/p@1300']);
+  });
+
+  it('kills a browser that ignores SIGTERM after three seconds', async () => {
+    const { child, deps, events } = fakeBrowser();
+    await stopBrowserProcess(child, '/p', { exitGraceMs: 1_000 }, deps);
+    expect(events).toEqual(['SIGTERM@1000', 'SIGKILL@4000', 'sweep:/p@4300']);
+  });
+
+  it('signals straight away without a grace, as before', async () => {
+    // A browser that would have exited by itself shortly still gets SIGTERM
+    // first: nothing asked it to quit, so there is nothing to wait for.
+    const { child, deps, events } = fakeBrowser({ exitAfterMs: 200, exitsOn: ['SIGTERM'] });
+    await stopBrowserProcess(child, '/p', {}, deps);
+    expect(events).toEqual(['SIGTERM@0', 'exit@0', 'SIGKILL@0', 'sweep:/p@300']);
+  });
+
+  it('treats a zero grace as no grace', async () => {
+    const { child, deps, events } = fakeBrowser({ exitsOn: ['SIGTERM'] });
+    await stopBrowserProcess(child, '/p', { exitGraceMs: 0 }, deps);
+    expect(events).toEqual(['SIGTERM@0', 'exit@0', 'SIGKILL@0', 'sweep:/p@300']);
+  });
+
+  it('only reaps helpers when the browser is already gone and no grace was given', async () => {
+    const { child, deps, events } = fakeBrowser({ exited: true });
+    await stopBrowserProcess(child, '/p', {}, deps);
+    expect(events).toEqual(['SIGKILL@0']);
+  });
+
+  it('pauses before reaping helpers when the browser had already quit after close', async () => {
+    const { child, deps, events } = fakeBrowser({ exited: true });
+    await stopBrowserProcess(child, '/p', { exitGraceMs: 5_000 }, deps);
+    expect(events).toEqual(['sweep:/p@300']);
   });
 });
 

@@ -171,6 +171,40 @@ describe('auth whoami', () => {
     return { check, exitCode: process.exitCode };
   }
 
+  describe('a browser session Slack refused with HTTP 401/403 (#568)', () => {
+    const rejected = (status: number, authType: 'browser' | 'standard' = 'browser'): IdentityResult => ({
+      ...profile,
+      auth_type: authType,
+      status: 'unreachable',
+      user_id: 'U1',
+      error: { message: `Slack API error: HTTP error! status: ${status}`, http_status: status },
+    });
+
+    it.each([401, 403])('keeps the HTTP %p and points at login-auto, not the connection', async (status) => {
+      const { exitCode } = await whoami(rejected(status));
+      expect(stdout).toContain('Status: unreachable');
+      expect(stderr).toContain(`Slack API error: HTTP error! status: ${status}`);
+      expect(stderr).toContain('slackcli auth login-auto');
+      expect(stderr).toContain('slackcli auth parse-curl');
+      expect(stderr).not.toContain('Check the connection');
+      expect(exitCode).toBe(1);
+    });
+
+    it('keeps the unreachable JSON result unchanged', async () => {
+      await whoami(rejected(403), ['--json']);
+      expect(JSON.parse(stdout)).toEqual(rejected(403));
+    });
+
+    it.each([
+      ['an app token\'s 403', rejected(403, 'standard')],
+      ['a browser 500', rejected(500)],
+    ] as const)('keeps the connection hint for %s', async (_label, result) => {
+      await whoami(result);
+      expect(stderr).toContain('Check the connection and try again.');
+      expect(stderr).not.toContain('login-auto');
+    });
+  });
+
   it('offers --workspace and --json, with --json off by default', () => {
     expect(longOptions('whoami').sort()).toEqual(['--json', '--workspace']);
     expect(subcommand('whoami')?.options.find((o) => o.long === '--json')?.defaultValue).toBe(false);

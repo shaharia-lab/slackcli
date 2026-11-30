@@ -52,6 +52,14 @@ slackcli auth whoami --workspace=acme   # one specific profile
   [the table below](#authentication-failed-for-profile--invalid_auth-not_authed-token_expired-token_revoked-account_inactive).
 - `Status: unreachable` (exit code `1`): Slack did not answer, so nothing was
   learned about the credentials. Check the network, proxy or VPN and try again.
+  The exception is a browser login answered with HTTP `401` or `403`: Slack
+  refused the browser session itself, usually because it expired (the captured
+  `dbd` cookie can expire as soon as 30 minutes after sign-in). The error keeps
+  the status and its hint names the fix: run `slackcli auth login-auto` again, which re-captures the
+  session from the dedicated browser profile, often without a new sign-in, or
+  import a fresh cURL command with `slackcli auth parse-curl`. Other commands
+  failing the same way print the same hint, and carry it as `hint` in their
+  `--json` error object.
 
 It also shows which profile was selected and by what (`--workspace`,
 `SLACKCLI_WORKSPACE`, or the stored default), which settles "am I pointed at the

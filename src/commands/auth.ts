@@ -28,6 +28,7 @@ import { confirmWrite } from './usergroups.ts';
 import { describeCommand, type CommandHelp } from '../lib/help.ts';
 import type { IdentityResult, SecretBackend } from '../types/index.ts';
 import { failCommand } from '../lib/command-errors.ts';
+import { browserSessionRejectedHint, isBrowserSessionRejection } from '../lib/slack-client.ts';
 
 // --help content, kept apart from the command chains below (#324).
 const HELP = {
@@ -310,6 +311,19 @@ function printLoginHint(workspaceUrl: string): void {
 
 // `auth list` keeps its own text failure (the error as the hint line); under
 // --json it is the standard error object.
+// The HTTP status of a browser session Slack refused outright (401/403), which
+// is not a connection problem even though no Slack answer came back (#568).
+function rejectedSessionStatus(identity: IdentityResult): number | undefined {
+  if (identity.status !== 'unreachable' || identity.auth_type !== 'browser') return undefined;
+  const status = identity.error.http_status;
+  return isBrowserSessionRejection(status) ? status : undefined;
+}
+
+function whoamiFailureLine(status: 'auth_failed' | 'unreachable', rejectedStatus: number | undefined): string {
+  if (status === 'auth_failed') return 'Slack refused the credentials';
+  return rejectedStatus === undefined ? 'Slack could not be reached' : 'Slack refused the browser session';
+}
+
 function reportListFailure(err: any, json: boolean, spinner: Ora | undefined): void {
   if (json) {
     failCommand(err, { json, spinner });
@@ -538,12 +552,12 @@ export function createAuthCommand(): Command {
         return;
       }
 
+      const rejectedStatus = rejectedSessionStatus(identity);
+
       if (identity.status === 'ok') {
         spinner.succeed('Credentials verified');
       } else {
-        spinner.fail(
-          identity.status === 'auth_failed' ? 'Slack refused the credentials' : 'Slack could not be reached'
-        );
+        spinner.fail(whoamiFailureLine(identity.status, rejectedStatus));
         // Not process.exit(): the output below must drain first (see writeJson).
         process.exitCode = 1;
       }
@@ -559,7 +573,9 @@ export function createAuthCommand(): Command {
       } else if (identity.status === 'unreachable') {
         error(
           identity.error.message,
-          'Slack could not be reached, so the credentials were not checked. Check the connection and try again.'
+          rejectedStatus === undefined
+            ? 'Slack could not be reached, so the credentials were not checked. Check the connection and try again.'
+            : browserSessionRejectedHint(rejectedStatus)
         );
       }
     });

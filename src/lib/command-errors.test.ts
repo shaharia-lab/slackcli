@@ -106,6 +106,16 @@ describe('classifyError', () => {
     expect(result.slack_error).toBeUndefined();
   });
 
+  it('carries a transport error\'s hint, keeping its code and status message (#568)', () => {
+    const err = new SlackTransportError('Slack API error: HTTP error! status: 403', 403, undefined, false, 'log in again');
+    expect(classifyError(err)).toEqual({
+      code: 'unknown',
+      message: 'Slack API error: HTTP error! status: 403',
+      hint: 'log in again',
+      retryable: false,
+    });
+  });
+
   it.each([
     [new InvalidInputError('--limit must be a positive integer'), 'invalid_input'],
     [new NotFoundError('Message not found'), 'not_found'],
@@ -298,6 +308,45 @@ describe('failCommand', () => {
     expect(stderr).toContain('Error: Refusing to run this write unattended.');
     expect(stderr).not.toContain('Re-run with --yes.');
     expect(process.exitCode).toBe(1);
+  });
+
+  describe('a transport error with its own hint (#568)', () => {
+    const rejected = () =>
+      new SlackTransportError('Slack API error: HTTP error! status: 403', 403, undefined, false, 'Run login-auto.');
+
+    it('prints the hint under the error line in text mode', () => {
+      const spinner = fakeSpinner();
+      failCommand(rejected(), { spinner: spinner as any, context: 'Failed to list channels' });
+      expect(spinner.fail).toHaveBeenCalledWith('Failed to list channels');
+      expect(stderr).toContain('Error: Slack API error: HTTP error! status: 403');
+      expect(stderr).toContain('Run login-auto.');
+    });
+
+    it('prints the hint after a spinner failed with the message alone', () => {
+      const spinner = fakeSpinner();
+      failCommand(rejected(), { spinner: spinner as any });
+      expect(spinner.fail).toHaveBeenCalledWith('Slack API error: HTTP error! status: 403');
+      expect(stderr).toContain('Run login-auto.');
+    });
+
+    it('lets the call site\'s hint win in text mode', () => {
+      failCommand(rejected(), { context: 'x', hint: 'call-site hint' });
+      expect(stderr).toContain('call-site hint');
+      expect(stderr).not.toContain('Run login-auto.');
+    });
+
+    it('puts the hint in the JSON error object', () => {
+      failCommand(rejected(), { json: true, hint: 'fallback' });
+      expect(JSON.parse(stderr)).toEqual({
+        error: { code: 'unknown', message: 'Slack API error: HTTP error! status: 403', hint: 'Run login-auto.', retryable: false },
+      });
+    });
+
+    it('prints nothing extra for a transport error without one', () => {
+      const spinner = fakeSpinner();
+      failCommand(new SlackTransportError('Slack API error: fetch failed', undefined, undefined, true), { spinner: spinner as any });
+      expect(stderr).toBe('');
+    });
   });
 
   it('prints the full three-line authentication message in text mode', () => {

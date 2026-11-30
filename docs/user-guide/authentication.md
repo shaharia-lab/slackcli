@@ -273,7 +273,7 @@ There are three outcomes, and the exit code tells them apart from success:
 |---|---|---|---|
 | `verified` | `ok` | `0` | Slack accepted the credentials |
 | `authentication failed (<code>)` | `auth_failed` | `1` | Slack refused them. The meaning and the `To fix:` command follow — the same ones as in [troubleshooting](troubleshooting.md#authentication-failed-for-profile--invalid_auth-not_authed-token_expired-token_revoked-account_inactive) |
-| `unreachable` | `unreachable` | `1` | Slack did not answer (no connection, an HTTP error, or a rate limit), so the credentials were **not** checked |
+| `unreachable` | `unreachable` | `1` | Slack did not answer (no connection, an HTTP error, or a rate limit), so the credentials were **not** checked. On a browser login an HTTP `401`/`403` means Slack refused the session, usually because it expired: the hint then says to run `slackcli auth login-auto` again instead of checking the connection |
 
 When the check fails, the stored profile details are still printed, with the
 user ID saved at login if there is one. No workspace configured, an unknown

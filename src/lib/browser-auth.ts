@@ -701,6 +701,9 @@ async function sessionAlive(session: CdpSession): Promise<boolean> {
 /** How long a browser that acknowledged `Browser.close` gets to exit on its own. */
 export const BROWSER_EXIT_GRACE_MS = 5_000;
 
+/** How long to wait for the browser to acknowledge `Browser.close`. */
+const BROWSER_CLOSE_ACK_TIMEOUT_MS = 5_000;
+
 /**
  * Ask the browser to quit; true only if it acknowledged within `timeoutMs`.
  * A timeout or a rejected command (browser already gone, command unavailable)
@@ -708,7 +711,7 @@ export const BROWSER_EXIT_GRACE_MS = 5_000;
  */
 export async function requestBrowserClose(
   session: Pick<CdpSession, 'send'>,
-  timeoutMs = 5_000
+  timeoutMs = BROWSER_CLOSE_ACK_TIMEOUT_MS
 ): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

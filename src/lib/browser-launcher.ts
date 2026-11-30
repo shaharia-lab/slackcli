@@ -352,9 +352,11 @@ export async function stopBrowserProcess(
     // It quit on its own. Its helpers are still finishing their own shutdown
     // for a moment, so give them the same pause before reaping the residue
     // rather than killing them the instant the parent is gone.
+    // No signal here: the parent is gone, and on Windows taskkill against its
+    // now-free PID could hit an unrelated process.
     logger.debug('Browser exited on its own after close', { grace_ms: graceMs });
     await sleepFn(300);
-    signalTree('SIGKILL');
+    sweep(profileDir);
     return;
   }
 
@@ -367,8 +369,9 @@ export async function stopBrowserProcess(
   if (graceMs > 0) {
     logger.warn('Browser still running {grace_ms} ms after close; terminating', { grace_ms: graceMs });
   }
-  // SIGTERM first so the browser flushes its profile — the session cookies
-  // and localConfig_v2 we depend on next run live there.
+  // Fallback for a browser that was never asked to quit, or did not exit within
+  // the grace: SIGTERM before SIGKILL. It must not cut into a shutdown that
+  // `Browser.close` started, which is what the grace is for (#569).
   signalTree('SIGTERM');
   await waitForExit(child, 3_000, sleepFn);
   signalTree('SIGKILL');

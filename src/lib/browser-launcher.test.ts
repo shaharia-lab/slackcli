@@ -337,7 +337,7 @@ describe('stopBrowserProcess', () => {
     await stopBrowserProcess(child, '/p', { exitGraceMs: 5_000 }, deps);
     // No SIGTERM at all: it is what loses the cookies Chrome is still writing
     // (#569). Leftover helpers are reaped only after a pause.
-    expect(events).toEqual(['exit@200', 'SIGKILL@500']);
+    expect(events).toEqual(['exit@200', 'sweep:/p@500']);
   });
 
   it('escalates to SIGTERM and SIGKILL when the grace runs out', async () => {
@@ -375,7 +375,7 @@ describe('stopBrowserProcess', () => {
   it('pauses before reaping helpers when the browser had already quit after close', async () => {
     const { child, deps, events } = fakeBrowser({ exited: true });
     await stopBrowserProcess(child, '/p', { exitGraceMs: 5_000 }, deps);
-    expect(events).toEqual(['SIGKILL@300']);
+    expect(events).toEqual(['sweep:/p@300']);
   });
 });
 

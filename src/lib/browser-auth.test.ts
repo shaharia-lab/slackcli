@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { resetSync, type LogRecord } from '@logtape/logtape';
 import { configureLogging } from './logger';
 import {
@@ -11,8 +11,13 @@ import {
   isSlackWorkspaceUrl,
   slackWorkspaceOrigin,
   SLACK_CLIENT_URL,
+  requestBrowserClose,
+  openBrowserSession,
+  BROWSER_EXIT_GRACE_MS,
 } from './browser-auth';
+import * as launcher from './browser-launcher';
 import { isSafeStartUrl } from './browser-launcher';
+import * as cdp from './cdp-client';
 import type { CdpSession } from './cdp-client';
 
 // Anonymized bodies matching the three encodings Slack's web client uses.
@@ -495,6 +500,106 @@ describe('SLACK_CLIENT_URL', () => {
   // out on a perfectly valid session. Verified against live Slack 2026-08-01.
   it('targets the client, not the Slack home page', () => {
     expect(SLACK_CLIENT_URL).toBe('https://app.slack.com/client');
+  });
+});
+
+describe('requestBrowserClose', () => {
+  const sessionSending = (send: (method: string) => Promise<unknown>) =>
+    ({ send }) as unknown as Pick<CdpSession, 'send'>;
+
+  it('is true when the browser acknowledges Browser.close', async () => {
+    const sent: string[] = [];
+    const closing = await requestBrowserClose(
+      sessionSending(async (method) => {
+        sent.push(method);
+        return {};
+      })
+    );
+    expect(closing).toBe(true);
+    expect(sent).toEqual(['Browser.close']);
+  });
+
+  it('is false when the command is rejected', async () => {
+    const closing = await requestBrowserClose(
+      sessionSending(async () => {
+        throw new Error('socket closed');
+      })
+    );
+    expect(closing).toBe(false);
+  });
+
+  it('is false when no acknowledgement arrives in time', async () => {
+    const closing = await requestBrowserClose(
+      sessionSending(() => new Promise(() => {})),
+      10
+    );
+    expect(closing).toBe(false);
+  });
+
+  it('is false when the acknowledgement arrives after the timeout', async () => {
+    const closing = await requestBrowserClose(
+      sessionSending(() => new Promise((resolve) => setTimeout(() => resolve({}), 50))),
+      10
+    );
+    expect(closing).toBe(false);
+  });
+});
+
+describe('openBrowserSession stop', () => {
+  const spies: Array<{ mockRestore: () => void }> = [];
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+  });
+
+  /** Opens a session over a fake browser whose Browser.close does `close`. */
+  async function openWith(close: () => Promise<unknown>) {
+    const stops: Array<launcher.StopOptions | undefined> = [];
+    const calls: string[] = [];
+    spies.push(
+      spyOn(launcher, 'launchBrowser').mockResolvedValue({
+        ok: true,
+        port: 9222,
+        executable: '/fake/browser',
+        stop: async (options?: launcher.StopOptions) => {
+          calls.push('stop');
+          stops.push(options);
+        },
+      }),
+      spyOn(launcher, 'waitForPageTarget').mockResolvedValue('ws://127.0.0.1:9222/devtools/page/X'),
+      spyOn(cdp, 'connectCdpSocket').mockResolvedValue({} as never),
+      spyOn(cdp, 'createCdpSession').mockReturnValue({
+        send: async (method: string) => {
+          calls.push(method);
+          return close();
+        },
+        close: () => calls.push('close'),
+      } as unknown as CdpSession)
+    );
+    const opened = await openBrowserSession();
+    if (!opened.ok) throw new Error(`session did not open: ${opened.message}`);
+    return { opened, stops, calls };
+  }
+
+  it('gives an acknowledged close time to finish before any signal', async () => {
+    const { opened, stops, calls } = await openWith(async () => ({}));
+    await opened.stop();
+    expect(calls).toEqual(['Browser.close', 'close', 'stop']);
+    expect(stops).toEqual([{ exitGraceMs: BROWSER_EXIT_GRACE_MS }]);
+  });
+
+  it('signals straight away when Browser.close is refused', async () => {
+    const { opened, stops } = await openWith(async () => {
+      throw new Error('gone');
+    });
+    await opened.stop();
+    expect(stops).toEqual([{}]);
+  });
+
+  it('is idempotent', async () => {
+    const { opened, calls } = await openWith(async () => ({}));
+    await opened.stop();
+    await opened.stop();
+    expect(calls.filter((c) => c === 'stop')).toHaveLength(1);
   });
 });
 

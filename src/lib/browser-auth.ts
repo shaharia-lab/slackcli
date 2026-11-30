@@ -698,6 +698,33 @@ async function sessionAlive(session: CdpSession): Promise<boolean> {
   }
 }
 
+/** How long a browser that acknowledged `Browser.close` gets to exit on its own. */
+export const BROWSER_EXIT_GRACE_MS = 5_000;
+
+/**
+ * Ask the browser to quit; true only if it acknowledged within `timeoutMs`.
+ * A timeout or a rejected command (browser already gone, command unavailable)
+ * is false, so the caller falls back to signals straight away. Exported for tests.
+ */
+export async function requestBrowserClose(
+  session: Pick<CdpSession, 'send'>,
+  timeoutMs = 5_000
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      session.send('Browser.close').then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type BrowserSessionFailure = BrowserLaunchFailure | 'devtools_unreachable';
 
 export type BrowserSessionResult =
@@ -752,17 +779,12 @@ export async function openBrowserSession(
       // locks — signalling the parent leaves the helpers orphaned, and killing
       // them outright leaves the profile in a state Chrome refuses to reopen.
       // Best effort: if it does not oblige, `stopBrowser` still escalates.
-      try {
-        await Promise.race([
-          session.send('Browser.close'),
-          new Promise((resolve) => setTimeout(resolve, 5_000)),
-        ]);
-      } catch {
-        // Browser already gone, or the command is unavailable.
-      }
+      const closing = await requestBrowserClose(session);
 
       session.close();
-      await stopBrowser();
+      // Once it has agreed to quit, let it finish before any signal: a SIGTERM
+      // during that shutdown loses the run's cookie changes (#569).
+      await stopBrowser(closing ? { exitGraceMs: BROWSER_EXIT_GRACE_MS } : {});
     };
 
     return { ok: true, session, stop };

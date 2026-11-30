@@ -186,7 +186,7 @@ export interface FailCommandOptions {
   spinner?: Pick<Ora, 'fail' | 'stop'>;
   /** Text mode: the spinner's failure line, printed above the error. */
   context?: string;
-  /** Text mode: the dim line under the error. Under `--json`, used when the error carries no hint of its own. */
+  /** The dim line under the error in text mode, and `hint` under `--json`; in both, an error's own hint wins (in text mode, only a transport error's). */
   hint?: string;
   /** Replaces the error's own message, in both modes. */
   message?: string;
@@ -220,9 +220,10 @@ export function failCommand(err: unknown, options: FailCommandOptions = {}): voi
   }
 
   const message = options.message ?? messageOf(err);
-  // Only a transport error's own hint reaches text mode: it names the recovery
-  // a rejected browser session needs, which no call site knows to pass (#568).
-  const textHint = hint ?? (err instanceof SlackTransportError ? err.hint : undefined);
+  // A transport error's own hint wins over the call site's, as under --json:
+  // it names the recovery a rejected browser session needs (#568), where a
+  // call site can only offer a generic hint. No other error's hint reaches text.
+  const textHint = (err instanceof SlackTransportError ? err.hint : undefined) ?? hint;
   if (spinner && context === undefined) {
     spinner.fail(message);
     if (textHint) printHint(textHint);

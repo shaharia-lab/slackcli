@@ -309,8 +309,6 @@ function printLoginHint(workspaceUrl: string): void {
   writeText(`    --workspace-url="${workspaceUrl}"\n`);
 }
 
-// `auth list` keeps its own text failure (the error as the hint line); under
-// --json it is the standard error object.
 // The HTTP status of a browser session Slack refused outright (401/403), which
 // is not a connection problem even though no Slack answer came back (#568).
 function rejectedSessionStatus(identity: IdentityResult): number | undefined {
@@ -324,6 +322,8 @@ function whoamiFailureLine(status: 'auth_failed' | 'unreachable', rejectedStatus
   return rejectedStatus === undefined ? 'Slack could not be reached' : 'Slack refused the browser session';
 }
 
+// `auth list` keeps its own text failure (the error as the hint line); under
+// --json it is the standard error object.
 function reportListFailure(err: any, json: boolean, spinner: Ora | undefined): void {
   if (json) {
     failCommand(err, { json, spinner });

@@ -329,10 +329,18 @@ describe('failCommand', () => {
       expect(stderr).toContain('Run login-auto.');
     });
 
-    it('lets the call site\'s hint win in text mode', () => {
+    it('wins over the call site\'s hint in text mode, as under --json', () => {
       failCommand(rejected(), { context: 'x', hint: 'call-site hint' });
+      expect(stderr).toContain('Run login-auto.');
+      expect(stderr).not.toContain('call-site hint');
+    });
+
+    it('leaves the call site\'s hint in place for a transport error without one', () => {
+      failCommand(new SlackTransportError('Slack API error: HTTP error! status: 503', 503, undefined, false), {
+        context: 'x',
+        hint: 'call-site hint',
+      });
       expect(stderr).toContain('call-site hint');
-      expect(stderr).not.toContain('Run login-auto.');
     });
 
     it('puts the hint in the JSON error object', () => {

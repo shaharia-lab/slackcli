@@ -74,6 +74,7 @@ const HELP = {
       'slackcli messages send --recipient-id C0123456789 --message "Deploy done"',
       'slackcli messages send --recipient-id="#general" --message "Deploy done"',
       'slackcli messages send --permalink https://acme.slack.com/archives/C0123456789/p1712345678123456 --message "Fixed"',
+      'slackcli messages send --permalink https://acme.slack.com/archives/C0123456789/p1712345678123456 --message "Fixed" --broadcast',
       'slackcli messages send --recipient-id U0123456789 --message-file ./note.md --json',
       'slackcli messages send --users U0123456789,U0456789012 --message "Shared heads-up"',
       'slackcli messages send --recipient-id C0123456789 --message-file - < ./report.txt',
@@ -99,6 +100,8 @@ const HELP = {
         'several files in ONE message. It is all-or-nothing — if any file fails, the error names ' +
         'which one and at which step, and no message is posted.',
       '--blocks cannot be combined with --file; the message text is the notification fallback.',
+      '--broadcast also shows a thread reply in the channel (Slack\'s "Also send to #channel"). ' +
+        'It needs a thread (--thread-ts or a message --permalink) and cannot be combined with --file.',
       'Sends immediately, with no confirmation prompt.',
       '--users opens (or resumes) a multi-person DM (group DM / MPIM) and posts to it: user IDs, ' +
         '@handles or emails, comma- or space-separated, 1-8 of them (more than one makes an MPIM, ' +
@@ -561,13 +564,25 @@ async function resolveSendTarget(
   return { client, recipientId, target, groupDmIds };
 }
 
+// --broadcast only means something on a thread reply. Checked on the flags
+// before any Slack call (so --users does not open a group DM first), and again
+// on the resolved target, since a --permalink may be a channel link.
+const BROADCAST_HINT = 'Pass --thread-ts or a message --permalink to reply in a thread, or drop --broadcast.';
+
+function requireBroadcastThread(broadcast: boolean | undefined, threadTs: string | undefined): void {
+  if (broadcast && !threadTs) {
+    throw new InvalidInputError('--broadcast needs a thread reply', BROADCAST_HINT);
+  }
+}
+
 // The dry-run payload of `messages send`: the files to upload, or the text post.
 async function buildSendDryRunPayload(
   filePaths: string[] | undefined,
   message: string,
   blocks: Array<Record<string, unknown>> | undefined,
+  broadcast: boolean | undefined,
 ): Promise<Record<string, unknown>> {
-  if (!filePaths) return { text: message, blocks };
+  if (!filePaths) return { text: message, blocks, reply_broadcast: broadcast || undefined };
 
   const files = await Promise.all(filePaths.map((p: string) => checkUploadFile(p)));
   // Additive shape: keep the original single-file `file`/`file_size`
@@ -587,10 +602,11 @@ async function emitSendDryRun(
   filePaths: string[] | undefined,
   message: string,
   blocks: Array<Record<string, unknown>> | undefined,
+  broadcast: boolean | undefined,
   json: boolean,
   spinner: ReturnType<typeof ora>,
 ): Promise<void> {
-  const payload = await buildSendDryRunPayload(filePaths, message, blocks);
+  const payload = await buildSendDryRunPayload(filePaths, message, blocks, broadcast);
   spinner.stop();
   // A group DM previews as its own kind carrying the user set, with no
   // name lookup (a users.info on a comma list can only fail, and a
@@ -636,15 +652,11 @@ async function postText(
   client: SlackClient,
   channelId: string,
   message: string,
-  blocks: Array<Record<string, unknown>> | undefined,
-  target: ResolvedThreadTarget,
+  post: Parameters<SlackClient['postMessage']>[2],
   json: boolean,
   spinner: ReturnType<typeof ora>,
 ): Promise<void> {
-  const response = await client.postMessage(channelId, message, {
-    thread_ts: target.threadTs,
-    blocks,
-  });
+  const response = await client.postMessage(channelId, message, post);
 
   spinner.succeed('Message sent successfully!');
   if (json) {
@@ -712,6 +724,13 @@ export function createMessagesCommand(): Command {
       new Option('--blocks <json|@file>', 'Block Kit JSON array, inline or loaded from @file')
         .conflicts('file')
     )
+    .addOption(
+      // chat.postMessage's reply_broadcast. The file upload flow
+      // (files.completeUploadExternal) has no such field, so refuse --file
+      // rather than post a reply that is silently not broadcast.
+      new Option('--broadcast', 'Also send the thread reply to the channel (needs --thread-ts or a message --permalink)')
+        .conflicts('file')
+    )
     .option('--workspace <id|name>', 'Workspace to use')
     .option('--json', 'Output the delivered message as JSON', false)
     .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
@@ -719,16 +738,18 @@ export function createMessagesCommand(): Command {
       const spinner = ora('Sending message...').start();
 
       try {
+        requireBroadcastThread(options.broadcast, options.threadTs || options.permalink);
         const message = await resolveMessageText(options);
         const blocks = options.blocks ? await parseBlocksInput(options.blocks) : undefined;
 
         const send = await resolveSendTarget(options, spinner);
+        requireBroadcastThread(options.broadcast, send.target.threadTs);
 
         // --file is repeatable, so options.file is a string[] (or undefined).
         const filePaths: string[] | undefined = options.file;
 
         if (options.dryRun) {
-          await emitSendDryRun(send, filePaths, message, blocks, options.json, spinner);
+          await emitSendDryRun(send, filePaths, message, blocks, options.broadcast, options.json, spinner);
           return;
         }
 
@@ -741,7 +762,8 @@ export function createMessagesCommand(): Command {
           return;
         }
 
-        await postText(client, channelId, message, blocks, target, options.json, spinner);
+        const post = { thread_ts: target.threadTs, blocks, ...(options.broadcast ? { reply_broadcast: true } : {}) };
+        await postText(client, channelId, message, post, options.json, spinner);
       } catch (err: any) {
         failCommand(err, { json: options.json, spinner, context: 'Failed to send message' });
       }

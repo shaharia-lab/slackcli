@@ -74,9 +74,9 @@ Undo: mark again with `--ts=<previous_last_read>` (null when Slack reports none)
 ## messages
 
 ```
-messages send --recipient-id=<C…|U…|url|"#name"|@handle|email> (--message=T | --message-file=F|-) [--thread-ts=TS] [--file=PATH]… [--blocks=JSON|@file] [--json]
-messages send --permalink=URL --message=T          # reply in that thread
-messages send --users=<U…[,U…]…> (--message=T | --message-file=F|-) [--thread-ts=TS] [--file=PATH]… [--blocks=JSON|@file] [--json]   # group DM (MPIM), 1-8 users
+messages send --recipient-id=<C…|U…|url|"#name"|@handle|email> (--message=T | --message-file=F|-) [--thread-ts=TS [--broadcast]] [--file=PATH]… [--blocks=JSON|@file] [--json]
+messages send --permalink=URL --message=T [--broadcast]   # reply in that thread
+messages send --users=<U…[,U…]…> (--message=T | --message-file=F|-) [--thread-ts=TS [--broadcast]] [--file=PATH]… [--blocks=JSON|@file] [--json]   # group DM (MPIM), 1-8 users
 messages edit (--channel-id=C --timestamp=TS | --permalink=URL) (--message=T | --message-file=F|-) [--json]
 messages delete (--channel-id=C --timestamp=TS | --permalink=URL) [--yes] [--json]   # chat.delete; retry-safe
 messages react (--channel-id=C --timestamp=TS | --permalink=URL) --emoji=NAME [--json]
@@ -93,7 +93,9 @@ messages delete-scheduled Q… [--yes] [--json]                                #
 `U…`, `@handle` or email recipient opens a DM. Any channel or user argument takes
 `"#name"` / `name` / `@handle` / email (exact match; quote `#`); a bare name that is
 both a channel and a user is refused. `--file` is repeatable (one per attachment; several files
-share one message, all-or-nothing) and is exclusive with `--blocks`. `--emoji` without
+share one message, all-or-nothing) and is exclusive with `--blocks`. `--broadcast` also shows a
+thread reply in the channel; it needs a thread (`--thread-ts` or a message `--permalink`) and is
+exclusive with `--file`. `--emoji` without
 colons. Only the authenticated identity's messages can be edited or deleted.
 JSON: `send` → `{channel_id, ts, permalink?}` (`permalink` omitted if lookup fails);
 with `--file` → `{channel_id, file_id, file_ids}` (`file_id` is the first of `file_ids`). `edit` → `{channel_id, ts}`. `delete` → `{channel_id,ts,deleted,already_deleted}`

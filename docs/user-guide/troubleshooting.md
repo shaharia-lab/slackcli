@@ -59,7 +59,7 @@ slackcli auth whoami --workspace=acme   # one specific profile
   which re-captures the session from the dedicated browser profile, often
   without a new sign-in, or import a fresh cURL command with
   `slackcli auth parse-curl`. Other commands failing the same way print the
-  same hint, and carry it as `hint` in their `--json` error object.
+  same hint, and under `--json` report code `auth_failed` with it as `hint`.
 
 It also shows which profile was selected and by what (`--workspace`,
 `SLACKCLI_WORKSPACE`, or the stored default), which settles "am I pointed at the

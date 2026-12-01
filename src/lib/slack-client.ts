@@ -694,10 +694,13 @@ export class SlackClient {
   async postMessage(channel: string, text: string, options: {
     thread_ts?: string;
     blocks?: Array<Record<string, unknown>>;
+    // Also post a thread reply to the channel ("Also send to #channel").
+    reply_broadcast?: boolean;
   } = {}): Promise<any> {
     const params: Record<string, any> = { channel, text };
     if (options.thread_ts) params.thread_ts = options.thread_ts;
     if (options.blocks) params.blocks = options.blocks;
+    if (options.reply_broadcast) params.reply_broadcast = true;
 
     return this.request('chat.postMessage', params);
   }

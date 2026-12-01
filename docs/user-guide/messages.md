@@ -43,6 +43,9 @@ slackcli messages send --recipient-id=C1234567890 --thread-ts=1234567890.123456 
 # Reply in the thread a link points at
 slackcli messages send --permalink="https://myteam.slack.com/archives/C1234567890/p1234567890123456" --message="Great idea!"
 
+# A thread reply that also shows in the channel ("Also send to #channel")
+slackcli messages send --recipient-id=C1234567890 --thread-ts=1234567890.123456 --message="Fixed in v2" --broadcast
+
 # With a file attached
 slackcli messages send --recipient-id=C1234567890 --message="Here is the file" --file=./report.pdf
 
@@ -66,6 +69,7 @@ printf '%s' "$REPORT" | slackcli messages send --recipient-id=C1234567890 --mess
 | `--permalink <url>` | Replaces `--recipient-id` and `--thread-ts`; a reply link posts in its parent's thread ([details](links-and-timestamps.md#--permalink)) |
 | `--file <path>` | Attach a file; the message text becomes the comment. Repeatable — pass `--file` once per attachment to share several files in one message (all-or-nothing) |
 | `--blocks <json\|@file>` | Block Kit JSON array; cannot be combined with `--file` |
+| `--broadcast` | Also show the thread reply in the channel (Slack's "Also send to #channel"). Needs `--thread-ts` or a message `--permalink`; cannot be combined with `--file` |
 | `--json` | Print the delivered message as JSON instead of the human line |
 
 A `--recipient-id` starting with `U` opens a DM first. File uploads need upload
@@ -75,6 +79,14 @@ paths are rejected before anything is sent. Repeating `--file` attaches several
 files to one message, and the upload is all-or-nothing: every path is validated
 before the first file is sent, and if any file fails the error names it and no
 message is posted.
+
+`--broadcast` sets Slack's `reply_broadcast` on `chat.postMessage`, so the reply
+appears both in its thread and in the channel. It works with both auth types and
+with `--users` plus `--thread-ts`. Without a thread it fails with
+`invalid_input` before anything is sent, and that includes a `--permalink` that
+links to a channel rather than a message. A file upload cannot be broadcast:
+Slack's upload flow has no such option, so `--broadcast` is refused together with
+`--file`. A `--dry-run` shows `reply_broadcast: true` in its payload.
 
 On success the message timestamp is printed — capture it if you want to edit or
 react to the message later, or use `--json` to get it as structured data.

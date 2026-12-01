@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`messages send --broadcast` also shows a thread reply in the channel**: the Slack "Also send to #channel" option, sent as `reply_broadcast` on `chat.postMessage` for both auth types. It needs `--thread-ts` or a message `--permalink` and fails with `invalid_input` otherwise; it cannot be combined with `--file`, whose upload flow has no broadcast option. `--dry-run` shows it in the payload (#512)
 - **`canvas comments` reads the comments on a canvas**: `slackcli canvas comments <canvas-id|url>` prints a canvas's comment threads, oldest first, each with its replies, and supports `--limit`, `--json` and `--fields`. Slack has no API for canvas comments, so it reads the hidden conversation that holds them, whose ID is the canvas ID with `F` swapped for `C`; this is undocumented Slack behaviour (#501)
 
 ### Fixed

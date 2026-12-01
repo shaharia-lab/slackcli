@@ -880,6 +880,18 @@ describe('SlackClient.deleteDraft', () => {
 });
 
 describe('SlackClient.postMessage', () => {
+  it('sends reply_broadcast only when it is true', async () => {
+    const client = new TestSlackClient();
+
+    await client.postMessage('C123', 'Fixed', { thread_ts: '1234567890.000001', reply_broadcast: true });
+    await client.postMessage('C123', 'Fixed', { thread_ts: '1234567890.000001', reply_broadcast: false });
+
+    expect(client.calls.map((call) => call.params)).toEqual([
+      { channel: 'C123', text: 'Fixed', thread_ts: '1234567890.000001', reply_broadcast: true },
+      { channel: 'C123', text: 'Fixed', thread_ts: '1234567890.000001' },
+    ]);
+  });
+
   it('passes native table blocks with rich-text links to chat.postMessage', async () => {
     const client = new TestSlackClient();
     const blocks = [{

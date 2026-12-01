@@ -53,7 +53,9 @@ export interface SlackClientOptions {
  * `fetch` that never got one. Carries what the retry policy needs; the message
  * keeps the `Slack API error: …` shape every other failure has. `hint` says
  * what to do next when the status points somewhere more specific than the
- * connection.
+ * connection. `sessionRejected` marks a browser session Slack refused (HTTP
+ * 401/403), which is an authentication failure rather than a transport one
+ * (#574); the standard path never sets it.
  */
 export class SlackTransportError extends Error {
   constructor(
@@ -62,6 +64,7 @@ export class SlackTransportError extends Error {
     readonly retryAfterMs: number | undefined,
     readonly networkError: boolean,
     readonly hint?: string,
+    readonly sessionRejected = false,
   ) {
     super(message);
     this.name = 'SlackTransportError';
@@ -142,6 +145,7 @@ export function browserSessionRejectedHint(httpStatus: number): string {
 async function transportErrorFor(response: Response): Promise<SlackTransportError> {
   await response.body?.cancel().catch(() => {});
   const redirected = response.status >= 300 && response.status < 400;
+  const rejected = isBrowserSessionRejection(response.status);
   return new SlackTransportError(
     redirected
       ? `Slack API error: refused to follow a redirect (HTTP ${response.status}) with session credentials`
@@ -149,7 +153,8 @@ async function transportErrorFor(response: Response): Promise<SlackTransportErro
     response.status,
     parseRetryAfter(response.headers.get('retry-after')),
     false,
-    isBrowserSessionRejection(response.status) ? browserSessionRejectedHint(response.status) : undefined,
+    rejected ? browserSessionRejectedHint(response.status) : undefined,
+    rejected,
   );
 }
 

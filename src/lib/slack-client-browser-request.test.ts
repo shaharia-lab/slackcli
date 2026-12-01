@@ -214,6 +214,7 @@ describe('browser-auth error contract', () => {
     expect(error.hint).toContain(`HTTP ${status}`);
     expect(error.hint).toContain('slackcli auth login-auto');
     expect(error.hint).toContain('slackcli auth parse-curl');
+    expect(error.sessionRejected).toBe(true);
   });
 
   it.each([400, 404, 429, 500, 503])('gives an HTTP %p no session hint', async (status) => {
@@ -223,6 +224,7 @@ describe('browser-auth error contract', () => {
 
     expect(error).toBeInstanceOf(SlackTransportError);
     expect(error.hint).toBeUndefined();
+    expect(error.sessionRejected).toBe(false);
   });
 
   it('gives a network failure no session hint', async () => {
@@ -234,6 +236,7 @@ describe('browser-auth error contract', () => {
 
     expect(error.networkError).toBe(true);
     expect(error.hint).toBeUndefined();
+    expect(error.sessionRejected).toBe(false);
   });
 
   it('wraps an ok:false payload as a Slack API error that carries the payload', async () => {
@@ -357,6 +360,7 @@ describe('browser-auth destination', () => {
     expect(error.message).toBe(`Slack API error: refused to follow a redirect (HTTP ${status}) with session credentials`);
     expect(error.httpStatus).toBe(status);
     expect(error.networkError).toBe(false);
+    expect(error.sessionRejected).toBe(false);
     expect(sent).toHaveLength(1);
     expect(waits).toEqual([]);
   });

@@ -429,7 +429,9 @@ the error's type (`SlackAuthError`, the `CliError` family in `cli-errors.ts`,
 `SlackUrlParseError`, `SlackTransportError`) or from Slack's own code
 (`slackData.error`, attached by both transports) through `SLACK_CODE_MAP`, never
 from message text, and redacts credentials from `message` and `hint` with the
-log patterns. An error no command caught reaches `handleFatalError()`
+log patterns. A `SlackTransportError` is classified by its status, except one
+marked `sessionRejected` (a browser-auth HTTP 401/403, set only by the browser
+transport), which is `auth_failed` so scripts renew the session (#574). An error no command caught reaches `handleFatalError()`
 (`process-errors.ts`), which writes the same object when the `preAction` hook
 recorded `--json` (`setJsonErrorMode()`). The update notice is skipped once the
 exit code is non-zero, so the error object stays the last line of stderr.

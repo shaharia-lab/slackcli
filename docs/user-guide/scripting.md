@@ -239,7 +239,7 @@ failure line is left out, so that last line parses on its own:
 
 | `code` | When | What to do |
 |---|---|---|
-| `auth_failed` | Slack refused the stored credentials (`invalid_auth`, `token_expired`, `token_revoked`, `not_authed`, `account_inactive`), a download returned Slack's sign-in page, or no workspace is configured | Log in again; `hint` has the command |
+| `auth_failed` | Slack refused the stored credentials (`invalid_auth`, `token_expired`, `token_revoked`, `not_authed`, `account_inactive`), refused a browser session with HTTP `401`/`403` (usually because it expired), a download returned Slack's sign-in page, or no workspace is configured | Log in again; `hint` has the command |
 | `not_found` | The channel, user, message, file, canvas, draft, pending scheduled message, user group, profile or log run does not exist (`channel_not_found`, `user_not_found`, `invalid_scheduled_message_id`, `canvas_not_found`, …), or a channel name, `@handle` or email matched nothing | Fix the ID or name |
 | `permission_denied` | The identity may not do this (`missing_scope`, `not_in_channel`, `restricted_action`, `enterprise_is_restricted`, …), or the config directory `~/.config/slackcli` is not a directory or is owned by another user (macOS and Linux) | Join the channel, add the scope, or use another profile; for the config directory, `chown` it to your user or move it aside |
 | `rate_limited` | Slack throttled the call (HTTP 429, `ratelimited`), or too many messages were scheduled for one channel in a short window (`restricted_too_many`) | Wait, then retry |

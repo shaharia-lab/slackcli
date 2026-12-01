@@ -110,8 +110,10 @@ function slackErrorOf(err: unknown): string | undefined {
   return typeof code === 'string' && code ? code : undefined;
 }
 
-// A transport failure that never produced a Slack answer.
+// A transport failure that never produced a Slack answer. A browser session
+// Slack refused is an authentication failure, so scripts can renew it (#574).
 function transportCode(err: SlackTransportError): ErrorCode {
+  if (err.sessionRejected) return 'auth_failed';
   if (err.httpStatus === 429) return 'rate_limited';
   if (err.networkError) return 'network';
   if (err.httpStatus !== undefined && err.httpStatus >= 500) return 'network';

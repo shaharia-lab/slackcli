@@ -2047,6 +2047,18 @@ describe('SlackClient standard-path transport failures', () => {
     expect(error.httpStatus).toBe(503);
   });
 
+  it.each([401, 403])('does not mark a standard-token HTTP %p as a rejected browser session (#574)', async (status) => {
+    const sdkError = Object.assign(new Error(`An HTTP protocol error occurred: statusCode = ${status}`), {
+      code: 'slack_webapi_http_error',
+      statusCode: status,
+    });
+    const error = await failingWith(sdkError).testAuth().catch((err) => err);
+    expect(error).toBeInstanceOf(SlackTransportError);
+    expect(error.httpStatus).toBe(status);
+    expect(error.sessionRejected).toBe(false);
+    expect(error.hint).toBeUndefined();
+  });
+
   it('reports a rate-limited call as a transport error with status 429 and the wait', async () => {
     const sdkError = Object.assign(new Error('A rate-limit has been reached, you may retry this request in 30 seconds'), {
       code: 'slack_webapi_rate_limited_error',

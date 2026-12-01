@@ -183,7 +183,7 @@ slackcli canvas read F123 --json | jq -r .markdown > canvas.md
 
 | `code` | Typical cause | Action |
 |---|---|---|
-| `auth_failed` | `No workspace configured`; `invalid_auth` `not_authed` `token_revoked`; sign-in page on canvas read | No workspace: authenticate (phase 2). Browser: `auth login-auto --headless`; standard: re-login. `hint` has the command |
+| `auth_failed` | `No workspace configured`; `invalid_auth` `not_authed` `token_revoked`; browser session refused with HTTP 401/403 (expired); sign-in page on canvas read | No workspace: authenticate (phase 2). Browser: `auth login-auto --headless`; standard: re-login. `hint` has the command |
 | `not_found` | `Workspace not found`, `channel_not_found`, unknown user group | `auth list` / fix the ID |
 | `invalid_input` | `matches multiple profiles`, bad flag value or link | `auth list` and pass the profile key / fix the input |
 | `unsupported_auth_type` | `not_allowed_token_type` on search; drafts on an app token; scheduling on a browser profile | Needs `xoxp` or browser auth; scheduling needs an app-token profile |

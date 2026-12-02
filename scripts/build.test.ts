@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pkg from '../package.json';
-import { checkBunVersion, MIN_BUN_VERSION } from './build';
+import { buildCommand, checkBunVersion, COMPILE_FLAGS, MIN_BUN_VERSION } from './build';
 
 const EXPECTED_ERROR = (found: string) =>
   `slackcli builds need Bun >= 1.4.1 (found ${found}). ` +
@@ -70,4 +71,48 @@ describe('scripts/build.ts', () => {
       expect(res.stderr.toString().trim()).toBe(EXPECTED_ERROR(Bun.version));
     },
   );
+});
+
+describe('buildCommand', () => {
+  it('turns off .env autoloading in the compiled binary (#577)', () => {
+    expect(COMPILE_FLAGS).toContain('--no-compile-autoload-dotenv');
+    expect(buildCommand([], '1.2.3')).toContain('--no-compile-autoload-dotenv');
+    expect(buildCommand(['--target=bun-linux-x64'], '1.2.3')).toContain('--no-compile-autoload-dotenv');
+  });
+
+  it('builds src/index.ts with the shared flags, a sourcemap, the version and the default outfile', () => {
+    expect(buildCommand([], '1.2.3')).toEqual([
+      'bun',
+      'build',
+      ...COMPILE_FLAGS,
+      '--sourcemap',
+      '--define',
+      '__APP_VERSION__="1.2.3"',
+      'src/index.ts',
+      '--outfile=dist/slackcli',
+    ]);
+  });
+
+  it('drops the sourcemap for a cross-compiled target and keeps the given outfile last', () => {
+    const cmd = buildCommand(['--target=bun-windows-x64', '--outfile=dist/slackcli-windows.exe'], '1.2.3');
+    expect(cmd).not.toContain('--sourcemap');
+    expect(cmd).toContain('--target=bun-windows-x64');
+    expect(cmd.at(-1)).toBe('--outfile=dist/slackcli-windows.exe');
+    expect(cmd.filter((a) => a.startsWith('--outfile='))).toHaveLength(1);
+  });
+});
+
+describe('release workflow build step', () => {
+  const workflow = readFileSync(join(import.meta.dir, '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  const buildLines = workflow.split('\n').filter((l) => /^\s*run: bun build /.test(l));
+
+  it('has exactly one bun build command', () => {
+    expect(buildLines).toHaveLength(1);
+  });
+
+  // The workflow calls bun build directly, so a flag added to scripts/build.ts
+  // alone would never reach a released binary.
+  it.each(COMPILE_FLAGS)('passes %s like scripts/build.ts does', (flag) => {
+    expect(buildLines[0].trim().split(/\s+/)).toContain(flag);
+  });
 });

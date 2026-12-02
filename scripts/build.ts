@@ -38,37 +38,59 @@ export function checkBunVersion(
   );
 }
 
+/**
+ * The `bun build` flags every shipped binary needs, shared with the release
+ * workflow's build step (scripts/build.test.ts checks it carries all of them).
+ */
+export const COMPILE_FLAGS = [
+  '--compile',
+  // A standalone executable otherwise loads .env from whatever directory it
+  // runs in, so a project's SLACK_BOT_TOKEN or SLACKCLI_WORKSPACE would switch
+  // slackcli's identity on `cd` (#577). Settings come from the process
+  // environment only.
+  '--no-compile-autoload-dotenv',
+  '--minify',
+  // Precompiled bytecode roughly halves cold start for a few MB of binary
+  // (#137). --bytecode defaults the output to CJS; --format=esm keeps the
+  // module semantics of a plain build and is what --splitting requires.
+  '--bytecode',
+  '--splitting',
+  '--format=esm',
+];
+
+/**
+ * The `bun build` command line for `args` (this script's own arguments) and
+ * the package version. Pure, so the tests can check it on any Bun.
+ */
+export function buildCommand(args: string[], version: string): string[] {
+  const outfileArg = args.find((a) => a.startsWith('--outfile='));
+  const outfile = outfileArg?.slice('--outfile='.length) ?? 'dist/slackcli';
+  const extraArgs = args.filter((a) => !a.startsWith('--outfile='));
+  const hasTarget = extraArgs.some((a) => a.startsWith('--target='));
+  return [
+    'bun',
+    'build',
+    ...COMPILE_FLAGS,
+    ...(hasTarget ? [] : ['--sourcemap']),
+    ...extraArgs,
+    '--define',
+    `__APP_VERSION__=${JSON.stringify(version)}`,
+    'src/index.ts',
+    `--outfile=${outfile}`,
+  ];
+}
+
 async function build(): Promise<never> {
   // Imported here, after the version check: Bun 1.0.0 cannot import a named
   // export from JSON, and a top-level import would fail before the check ran.
   const { version } = await import('../package.json');
-  const outfileArg = process.argv.find((a) => a.startsWith('--outfile='));
-  const outfile = outfileArg?.slice('--outfile='.length) ?? 'dist/slackcli';
-  const extraArgs = process.argv.slice(2).filter((a) => !a.startsWith('--outfile='));
-  const hasTarget = extraArgs.some((a) => a.startsWith('--target='));
   const cwd = join(import.meta.dir, '..');
 
-  const result = Bun.spawnSync(
-    [
-      'bun',
-      'build',
-      '--compile',
-      '--minify',
-      // Precompiled bytecode roughly halves cold start for a few MB of binary
-      // (#137). --bytecode defaults the output to CJS; --format=esm keeps the
-      // module semantics of a plain build and is what --splitting requires.
-      '--bytecode',
-      '--splitting',
-      '--format=esm',
-      ...(hasTarget ? [] : ['--sourcemap']),
-      ...extraArgs,
-      '--define',
-      `__APP_VERSION__=${JSON.stringify(version)}`,
-      'src/index.ts',
-      `--outfile=${outfile}`,
-    ],
-    { stdout: 'inherit', stderr: 'inherit', cwd },
-  );
+  const result = Bun.spawnSync(buildCommand(process.argv.slice(2), version), {
+    stdout: 'inherit',
+    stderr: 'inherit',
+    cwd,
+  });
 
   process.exit(result.exitCode ?? 1);
 }

@@ -50,6 +50,25 @@ describe('messages command', () => {
     );
   });
 
+  it('rejects --no-unfurl with --file, which has no unfurl parameter', async () => {
+    const command = createMessagesCommand();
+    command.commands.find((candidate) => candidate.name() === 'send')!
+      .exitOverride()
+      .configureOutput({ writeErr: () => {} });
+
+    await expect(command.parseAsync([
+      'send',
+      '--recipient-id=C123',
+      '--message=See https://example.com',
+      '--file=report.txt',
+      '--no-unfurl',
+    ], { from: 'user' })).rejects.toThrow(/'--no-unfurl' cannot be used with option '--file/);
+  });
+
+  it('exposes a --no-unfurl option on messages send', () => {
+    expect(longOptions('send')).toContain('--no-unfurl');
+  });
+
   it('exposes a --file option on messages send', () => {
     expect(longOptions('send')).toContain('--file');
   });

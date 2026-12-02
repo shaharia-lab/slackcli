@@ -892,6 +892,21 @@ describe('SlackClient.postMessage', () => {
     ]);
   });
 
+  it('sends unfurl_links and unfurl_media only when set, keeping an explicit false', async () => {
+    const client = new TestSlackClient();
+
+    await client.postMessage('C123', 'plain');
+    await client.postMessage('C123', 'quiet', { unfurl_links: false, unfurl_media: false });
+
+    expect(client.calls).toEqual([
+      { method: 'chat.postMessage', params: { channel: 'C123', text: 'plain' } },
+      {
+        method: 'chat.postMessage',
+        params: { channel: 'C123', text: 'quiet', unfurl_links: false, unfurl_media: false },
+      },
+    ]);
+  });
+
   it('passes native table blocks with rich-text links to chat.postMessage', async () => {
     const client = new TestSlackClient();
     const blocks = [{

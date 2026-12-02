@@ -79,6 +79,7 @@ const HELP = {
       'slackcli messages send --users U0123456789,U0456789012 --message "Shared heads-up"',
       'slackcli messages send --recipient-id C0123456789 --message-file - < ./report.txt',
       'slackcli messages send --recipient-id C0123456789 --message "Charts" --file a.png --file b.png --file c.pdf',
+      'slackcli messages send --recipient-id C0123456789 --message "Build https://ci.example.com/42" --no-unfurl',
       'slackcli messages send --recipient-id C0123456789 --message "Deploy done" --dry-run',
     ],
     json:
@@ -102,6 +103,8 @@ const HELP = {
       '--blocks cannot be combined with --file; the message text is the notification fallback.',
       '--broadcast also shows a thread reply in the channel (Slack\'s "Also send to #channel"). ' +
         'It needs a thread (--thread-ts or a message --permalink) and cannot be combined with --file.',
+      '--no-unfurl posts with unfurl_links=false and unfurl_media=false so links stay clickable but ' +
+        'render no preview card. It applies to text and --blocks posts and cannot be combined with --file.',
       'Sends immediately, with no confirmation prompt.',
       '--users opens (or resumes) a multi-person DM (group DM / MPIM) and posts to it: user IDs, ' +
         '@handles or emails, comma- or space-separated, 1-8 of them (more than one makes an MPIM, ' +
@@ -575,14 +578,20 @@ function requireBroadcastThread(broadcast: boolean | undefined, threadTs: string
   }
 }
 
+// Slack unfurls links and media by default; --no-unfurl turns both off.
+const NO_UNFURL = { unfurl_links: false, unfurl_media: false } as const;
+
 // The dry-run payload of `messages send`: the files to upload, or the text post.
 async function buildSendDryRunPayload(
   filePaths: string[] | undefined,
   message: string,
   blocks: Array<Record<string, unknown>> | undefined,
   broadcast: boolean | undefined,
+  noUnfurl: boolean,
 ): Promise<Record<string, unknown>> {
-  if (!filePaths) return { text: message, blocks, reply_broadcast: broadcast || undefined };
+  if (!filePaths) {
+    return { text: message, blocks, reply_broadcast: broadcast || undefined, ...(noUnfurl ? NO_UNFURL : {}) };
+  }
 
   const files = await Promise.all(filePaths.map((p: string) => checkUploadFile(p)));
   // Additive shape: keep the original single-file `file`/`file_size`
@@ -605,8 +614,9 @@ async function emitSendDryRun(
   broadcast: boolean | undefined,
   json: boolean,
   spinner: ReturnType<typeof ora>,
+  noUnfurl: boolean,
 ): Promise<void> {
-  const payload = await buildSendDryRunPayload(filePaths, message, blocks, broadcast);
+  const payload = await buildSendDryRunPayload(filePaths, message, blocks, broadcast, noUnfurl);
   spinner.stop();
   // A group DM previews as its own kind carrying the user set, with no
   // name lookup (a users.info on a comma list can only fail, and a
@@ -731,6 +741,11 @@ export function createMessagesCommand(): Command {
       new Option('--broadcast', 'Also send the thread reply to the channel (needs --thread-ts or a message --permalink)')
         .conflicts('file')
     )
+    .addOption(
+      // Commander stores the negated flag as options.unfurl (default true).
+      new Option('--no-unfurl', 'Suppress link and media preview cards (text/--blocks posts, not --file)')
+        .conflicts('file')
+    )
     .option('--workspace <id|name>', 'Workspace to use')
     .option('--json', 'Output the delivered message as JSON', false)
     .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
@@ -749,7 +764,7 @@ export function createMessagesCommand(): Command {
         const filePaths: string[] | undefined = options.file;
 
         if (options.dryRun) {
-          await emitSendDryRun(send, filePaths, message, blocks, options.broadcast, options.json, spinner);
+          await emitSendDryRun(send, filePaths, message, blocks, options.broadcast, options.json, spinner, options.unfurl === false);
           return;
         }
 
@@ -762,7 +777,12 @@ export function createMessagesCommand(): Command {
           return;
         }
 
-        const post = { thread_ts: target.threadTs, blocks, ...(options.broadcast ? { reply_broadcast: true } : {}) };
+        const post = {
+          thread_ts: target.threadTs,
+          blocks,
+          ...(options.broadcast ? { reply_broadcast: true } : {}),
+          ...(options.unfurl === false ? NO_UNFURL : {}),
+        };
         await postText(client, channelId, message, post, options.json, spinner);
       } catch (err: any) {
         failCommand(err, { json: options.json, spinner, context: 'Failed to send message' });

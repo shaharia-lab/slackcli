@@ -70,6 +70,7 @@ printf '%s' "$REPORT" | slackcli messages send --recipient-id=C1234567890 --mess
 | `--file <path>` | Attach a file; the message text becomes the comment. Repeatable — pass `--file` once per attachment to share several files in one message (all-or-nothing) |
 | `--blocks <json\|@file>` | Block Kit JSON array; cannot be combined with `--file` |
 | `--broadcast` | Also show the thread reply in the channel (Slack's "Also send to #channel"). Needs `--thread-ts` or a message `--permalink`; cannot be combined with `--file` |
+| `--no-unfurl` | Post with `unfurl_links=false` and `unfurl_media=false`: links stay clickable but render no preview card. Applies to text and `--blocks` posts; cannot be combined with `--file`. Shown in `--dry-run` output when set |
 | `--json` | Print the delivered message as JSON instead of the human line |
 
 A `--recipient-id` starting with `U` opens a DM first. File uploads need upload

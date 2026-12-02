@@ -701,11 +701,16 @@ export class SlackClient {
     blocks?: Array<Record<string, unknown>>;
     // Also post a thread reply to the channel ("Also send to #channel").
     reply_broadcast?: boolean;
+    unfurl_links?: boolean;
+    unfurl_media?: boolean;
   } = {}): Promise<any> {
     const params: Record<string, any> = { channel, text };
     if (options.thread_ts) params.thread_ts = options.thread_ts;
     if (options.blocks) params.blocks = options.blocks;
     if (options.reply_broadcast) params.reply_broadcast = true;
+    // Send these only when set: a truthiness guard would drop an explicit false.
+    if (options.unfurl_links !== undefined) params.unfurl_links = options.unfurl_links;
+    if (options.unfurl_media !== undefined) params.unfurl_media = options.unfurl_media;
 
     return this.request('chat.postMessage', params);
   }

@@ -223,6 +223,13 @@ slackcli conversations list --json
   exporting `SLACK_BOT_TOKEN` for another tool switches slackcli to it too.
   `auth whoami` shows which one is in effect (`Selected by: env token
   (SLACK_BOT_TOKEN)`).
+- **Process environment only**: SlackCLI reads these variables, and
+  `SLACKCLI_WORKSPACE`, from its own environment, never from a `.env` file. A
+  project's `.env` with a `SLACK_BOT_TOKEN` for the app developed there does
+  not switch slackcli to that bot when you run it in that directory. To use a
+  value from a `.env` on purpose, export it first (`set -a; . ./.env; set +a`).
+  This applies to the installed binary; `bun run dev` from a source checkout
+  still loads `.env`, because the Bun runtime does.
 - **Workspace**: every run makes one `auth.test` call, and the workspace, user
   and token type (bot when Slack reports a `bot_id`, user otherwise) come from
   its answer. The value needs no `xoxb-`/`xoxp-` prefix, so a placeholder that a

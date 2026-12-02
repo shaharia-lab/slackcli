@@ -11,7 +11,7 @@ bun run build:all        # all three
 ```
 
 All of them go through `scripts/build.ts`, a thin wrapper around
-`bun build --compile --minify --bytecode --splitting --format=esm` whose real
+`bun build --compile --no-compile-autoload-dotenv --minify --bytecode --splitting --format=esm` whose real
 jobs are refusing a Bun older than 1.4.1 (see [Why Bun is pinned](#why-bun-is-pinned))
 and injecting the version:
 
@@ -21,7 +21,14 @@ and injecting the version:
 
 A local (untargeted) build also gets `--sourcemap`; cross-compiled targets do
 not. The release workflow calls `bun build` directly with the same flags, so a
-change to them must land in both places.
+change to them must land in both places: the shared flags are `COMPILE_FLAGS`
+in `scripts/build.ts`, and `scripts/build.test.ts` fails when the release
+step's `bun build` line is missing one of them.
+
+`--no-compile-autoload-dotenv` stops the binary from loading a `.env` in the
+directory it runs in, which Bun does by default for standalone executables. A
+project's `.env` would otherwise set `SLACK_BOT_TOKEN` or `SLACKCLI_WORKSPACE`
+and switch slackcli's identity on `cd` (#577).
 
 ### Why bytecode
 

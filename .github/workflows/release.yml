@@ -91,7 +91,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.VERSION }}
-        run: bun build --compile --minify --bytecode --splitting --format=esm --target=${{ matrix.target }} --define "__APP_VERSION__=\"$VERSION\"" src/index.ts --outfile dist/${{ matrix.artifact }}
+        run: bun build --compile --no-compile-autoload-dotenv --minify --bytecode --splitting --format=esm --target=${{ matrix.target }} --define "__APP_VERSION__=\"$VERSION\"" src/index.ts --outfile dist/${{ matrix.artifact }}
 
       - name: Ad-hoc sign macOS binary
         if: runner.os == 'macOS'

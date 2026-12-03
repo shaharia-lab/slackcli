@@ -581,14 +581,19 @@ function requireBroadcastThread(broadcast: boolean | undefined, threadTs: string
 // Slack unfurls links and media by default; --no-unfurl turns both off.
 const NO_UNFURL = { unfurl_links: false, unfurl_media: false } as const;
 
+// The post fields of a `messages send` dry run, passed as one object so a
+// swapped boolean cannot silently change the preview.
+interface SendPayloadInput {
+  filePaths?: string[];
+  message: string;
+  blocks?: Array<Record<string, unknown>>;
+  broadcast?: boolean;
+  noUnfurl: boolean;
+}
+
 // The dry-run payload of `messages send`: the files to upload, or the text post.
-async function buildSendDryRunPayload(
-  filePaths: string[] | undefined,
-  message: string,
-  blocks: Array<Record<string, unknown>> | undefined,
-  broadcast: boolean | undefined,
-  noUnfurl: boolean,
-): Promise<Record<string, unknown>> {
+async function buildSendDryRunPayload(input: SendPayloadInput): Promise<Record<string, unknown>> {
+  const { filePaths, message, blocks, broadcast, noUnfurl } = input;
   if (!filePaths) {
     return { text: message, blocks, reply_broadcast: broadcast || undefined, ...(noUnfurl ? NO_UNFURL : {}) };
   }
@@ -608,15 +613,11 @@ async function buildSendDryRunPayload(
 
 async function emitSendDryRun(
   { client, recipientId, target, groupDmIds }: SendTarget,
-  filePaths: string[] | undefined,
-  message: string,
-  blocks: Array<Record<string, unknown>> | undefined,
-  broadcast: boolean | undefined,
+  input: SendPayloadInput,
   json: boolean,
   spinner: ReturnType<typeof ora>,
-  noUnfurl: boolean,
 ): Promise<void> {
-  const payload = await buildSendDryRunPayload(filePaths, message, blocks, broadcast, noUnfurl);
+  const payload = await buildSendDryRunPayload(input);
   spinner.stop();
   // A group DM previews as its own kind carrying the user set, with no
   // name lookup (a users.info on a comma list can only fail, and a
@@ -764,7 +765,14 @@ export function createMessagesCommand(): Command {
         const filePaths: string[] | undefined = options.file;
 
         if (options.dryRun) {
-          await emitSendDryRun(send, filePaths, message, blocks, options.broadcast, options.json, spinner, options.unfurl === false);
+          const input: SendPayloadInput = {
+            filePaths,
+            message,
+            blocks,
+            broadcast: options.broadcast,
+            noUnfurl: options.unfurl === false,
+          };
+          await emitSendDryRun(send, input, options.json, spinner);
           return;
         }
 

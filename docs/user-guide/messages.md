@@ -421,8 +421,13 @@ The text is converted from Slack mrkdwn into `rich_text` blocks so the draft
 opens in the composer already formatted. User, user group, channel and
 broadcast tokens (`<@U…>`, `<!subteam^S…>`, `<#C…>`, `<!here>`) and links
 (`<https://…|label>`) become real mentions and links; any other `<…>` text stays
-literal. `--message-file` works here exactly as
-it does on `messages send`, including `-` for standard input.
+literal. Fenced code blocks (```` ``` ````) do not become a code block: the
+fence backticks, and any other run of two or more backticks, stay literal text.
+Lines between the fences are still converted like any other line (bold, italic,
+strike, single-line `` `code` ``, mentions and links), and a `` `code` `` span
+never runs across a line break.
+`--message-file` works here exactly as it does on `messages send`, including
+`-` for standard input.
 
 `--json` prints the draft's identity. A draft is unsent, so it has no message
 timestamp and no permalink — the draft id is what a follow-up has to work with.

@@ -1,6 +1,7 @@
 // Parse Slack mrkdwn text into rich_text block elements.
 // Supports: *bold*, _italic_, ~strike~, `code`, and combinations, plus the
 // <@U…>, <!subteam^S…>, <#C…>, <!here|channel|everyone> and <url|label> tokens.
+// Runs of two or more backticks (``` fences) stay literal text.
 
 interface RichTextStyle {
   bold?: boolean;
@@ -91,6 +92,9 @@ function findSpan(text: string, marker: string, i: number): SpanBounds | null {
   const inner = text.substring(i + 1, end);
   // Don't match empty content or content that starts/ends with space
   if (inner.length === 0 || inner.startsWith(' ') || inner.endsWith(' ')) return null;
+  // A code span stays on one line and closes on a lone backtick: one that starts a
+  // "```" run belongs to a fence, which stays literal.
+  if (marker === '`' && (inner.includes('\n') || text[end + 1] === '`')) return null;
 
   return { inner, nextIndex: end + 1 };
 }
@@ -122,6 +126,13 @@ function tryMatchMarker(text: string, i: number): MarkerMatch | null {
   }
 
   return null;
+}
+
+// Length of the run of backticks starting at `i` (0 when there is none).
+function backtickRunLength(text: string, i: number): number {
+  let end = i;
+  while (text[end] === '`') end++;
+  return end - i;
 }
 
 // Plain character: append to last plain element or create new one
@@ -191,6 +202,15 @@ function parseInline(text: string): RichTextElement[] {
 
   let i = 0;
   while (i < text.length) {
+    // A run of two or more backticks is a fence (or part of one), never a code
+    // marker, so it is kept whole as text instead of opening a span.
+    const run = backtickRunLength(text, i);
+    if (run >= 2) {
+      appendPlainChar(elements, text.substring(i, i + run));
+      i += run;
+      continue;
+    }
+
     // Tokens go first so a marker character inside a URL never opens a span
     const match = tryMatchToken(text, i) ?? tryMatchMarker(text, i);
     if (match) {

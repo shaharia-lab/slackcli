@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { extractDraftText } from './drafts';
 import { parseMrkdwn } from './mrkdwn';
 
 function elements(text: string) {
@@ -340,5 +341,63 @@ describe('parseMrkdwn', () => {
         expect(elements(input)).toEqual([{ type: 'text', text: input }]);
       },
     );
+  });
+  describe('backtick runs and fenced code (#583)', () => {
+    const fenced = 'Before the block\n```\necho one\necho two\n```\nAfter the block';
+
+    it('keeps a fenced block literal', () => {
+      expect(elements(fenced)).toEqual([{ type: 'text', text: fenced }]);
+    });
+
+    it('round-trips a fenced block through the draft text', () => {
+      // Through JSON, as the blocks travel to Slack and come back from drafts.list.
+      const blocks: Array<Record<string, unknown>> = JSON.parse(JSON.stringify(parseMrkdwn(fenced)));
+      expect(extractDraftText(blocks)).toBe(fenced);
+    });
+
+    it.each(['``', '```', '````', 'a ``` b', '```a` b', '```js\nconst x = 1;\n```'])(
+      'leaves %j as literal text',
+      input => {
+        expect(elements(input)).toEqual([{ type: 'text', text: input }]);
+      },
+    );
+
+    it('still parses a one-line `code` span inside a fenced block', () => {
+      const text = '```\nrun `make` now\n```';
+      expect(elements(text)).toEqual([
+        { type: 'text', text: '```\nrun ' },
+        { type: 'text', text: 'make', style: { code: true } },
+        { type: 'text', text: ' now\n```' },
+      ]);
+    });
+
+    it('still parses a `code` span next to a fence on the same line', () => {
+      expect(elements('```x``` and `y`')).toEqual([
+        { type: 'text', text: '```x``` and ' },
+        { type: 'text', text: 'y', style: { code: true } },
+      ]);
+    });
+
+    it('does not let a `code` span cross a newline', () => {
+      expect(elements('`one\ntwo`')).toEqual([{ type: 'text', text: '`one\ntwo`' }]);
+    });
+
+    it('pairs a later backtick once a multi-line candidate is rejected', () => {
+      expect(elements('`a\n`b`')).toEqual([
+        { type: 'text', text: '`a\n' },
+        { type: 'text', text: 'b', style: { code: true } },
+      ]);
+    });
+
+    it('does not close a `code` span on the start of a backtick run', () => {
+      expect(elements('`a```')).toEqual([{ type: 'text', text: '`a```' }]);
+      expect(elements('`a``` b`')).toEqual([{ type: 'text', text: '`a``` b`' }]);
+    });
+
+    it('keeps a fence literal inside a bold span', () => {
+      expect(elements('*see ``` here*')).toEqual([
+        { type: 'text', text: 'see ``` here', style: { bold: true } },
+      ]);
+    });
   });
 });

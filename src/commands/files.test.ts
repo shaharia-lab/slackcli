@@ -23,13 +23,14 @@ function longOptions(name: string): string[] {
 }
 
 describe('files command', () => {
-  it('exposes info, read, and download with one required file input', () => {
+  it('exposes info, read, transcript, and download with one required file input', () => {
     expect(createFilesCommand().commands.map((command) => command.name())).toEqual([
       'info',
       'read',
+      'transcript',
       'download',
     ]);
-    for (const name of ['info', 'read', 'download']) {
+    for (const name of ['info', 'read', 'transcript', 'download']) {
       expect(subcommand(name)?.registeredArguments.map((argument) => ({
         name: argument.name(),
         required: argument.required,
@@ -42,12 +43,14 @@ describe('files command', () => {
     expect(longOptions('read')).toContain('--json');
     expect(longOptions('read')).toContain('--raw');
     expect(longOptions('download')).toContain('--output');
+    expect(longOptions('transcript')).toEqual(['--format', '--workspace', '--json', '--fields']);
   });
 
   it('puts --yes on download, the only subcommand that writes to disk', () => {
     expect(longOptions('download')).toContain('--yes');
     expect(longOptions('info')).not.toContain('--yes');
     expect(longOptions('read')).not.toContain('--yes');
+    expect(longOptions('transcript')).not.toContain('--yes');
   });
 });
 
@@ -310,5 +313,188 @@ describe('files read --json failures (#326)', () => {
     const error = await read({ ok: true });
     expect(error).toEqual({ code: 'not_found', message: 'File not found', retryable: false });
     expect(stdout).toBe('');
+  });
+});
+
+describe('files transcript (#526)', () => {
+  let stdout: string;
+  let stderr: string;
+  let savedExitCode: typeof process.exitCode;
+
+  beforeEach(() => {
+    stdout = '';
+    stderr = '';
+    savedExitCode = process.exitCode;
+    process.exitCode = 0;
+    spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+      stdout += chunk.toString();
+      return true;
+    }) as typeof process.stdout.write);
+    spyOn(process.stderr, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+      stderr += chunk.toString();
+      return true;
+    }) as typeof process.stderr.write);
+    spyOn(console, 'log').mockImplementation((...args: unknown[]) => { stdout += `${args.join(' ')}\n`; });
+    spyOn(console, 'error').mockImplementation((...args: unknown[]) => { stderr += `${args.join(' ')}\n`; });
+  });
+
+  afterEach(() => {
+    mock.restore();
+    process.exitCode = savedExitCode ?? 0;
+  });
+
+  const VTT_URL = 'https://files.slack.com/files-tmb/T0123456789-F0123456789-abc123/file.vtt';
+  const VTT = 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nSo I was thinking\n\n00:00:02.000 --> 00:00:04.500\nwe ship &amp; test\n';
+  const clip = {
+    id: 'F0123456789',
+    name: 'clip.mp4',
+    title: 'Clip',
+    mimetype: 'video/mp4',
+    url_private: 'https://files.slack.com/files-pri/T0123456789-F0123456789/clip.mp4',
+    vtt: VTT_URL,
+    transcription: { status: 'complete', locale: 'en-US', preview: { content: 'So I was', has_more: true } },
+  };
+
+  function stub(file: unknown, content = VTT) {
+    const downloads: Array<{ url: string; maxBytes: number }> = [];
+    const infoCalls: string[] = [];
+    spyOn(authLib, 'getAuthenticatedClient').mockResolvedValue({
+      workspaceHost: 'acme.slack.com',
+      getFileInfo: async (id: string) => {
+        infoCalls.push(id);
+        return { ok: true, file };
+      },
+      downloadFile: async (url: string, maxBytes: number) => {
+        downloads.push({ url, maxBytes });
+        return content;
+      },
+    } as any);
+    return { downloads, infoCalls };
+  }
+
+  async function transcript(args: string[]) {
+    await createFilesCommand().parseAsync(['transcript', ...args], { from: 'user' });
+  }
+
+  function lastError() {
+    const lines = stderr.trimEnd().split('\n');
+    return JSON.parse(lines[lines.length - 1]).error;
+  }
+
+  it('prints the transcript text, one cue per line, from the vtt URL under the 10 MB cap', async () => {
+    const { downloads, infoCalls } = stub(clip);
+    await transcript(['F0123456789']);
+    expect(stdout).toBe('So I was thinking\nwe ship & test\n');
+    expect(infoCalls).toEqual(['F0123456789']);
+    expect(downloads).toEqual([{ url: VTT_URL, maxBytes: 10 * 1024 * 1024 }]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('accepts a Slack file URL', async () => {
+    const { infoCalls } = stub(clip);
+    await transcript(['https://acme.slack.com/files/U0123456789/F0123456789/clip.mp4']);
+    expect(infoCalls).toEqual(['F0123456789']);
+    expect(stdout).toBe('So I was thinking\nwe ship & test\n');
+  });
+
+  it('prints the WebVTT file unchanged with --format vtt', async () => {
+    stub(clip);
+    await transcript(['F0123456789', '--format', 'vtt']);
+    expect(stdout).toBe(VTT);
+  });
+
+  it('adds a final newline to a WebVTT file without one', async () => {
+    stub(clip, 'WEBVTT\n\n00:00.000 --> 00:01.000\nHi');
+    await transcript(['F0123456789', '--format', 'vtt']);
+    expect(stdout).toBe('WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n');
+  });
+
+  it('prints nothing for a complete transcript with no cues', async () => {
+    stub(clip, 'WEBVTT\n');
+    await transcript(['F0123456789']);
+    expect(stdout).toBe('');
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('prints { id, name, locale, status, cues, text } with --json', async () => {
+    stub(clip);
+    await transcript(['F0123456789', '--json']);
+    expect(JSON.parse(stdout)).toEqual({
+      id: 'F0123456789',
+      name: 'clip.mp4',
+      locale: 'en-US',
+      status: 'complete',
+      cues: [
+        { start: '00:00:00.000', end: '00:00:02.000', text: 'So I was thinking' },
+        { start: '00:00:02.000', end: '00:00:04.500', text: 'we ship & test' },
+      ],
+      text: 'So I was thinking\nwe ship & test',
+    });
+  });
+
+  it('projects each cue with --fields', async () => {
+    stub(clip);
+    await transcript(['F0123456789', '--json', '--fields', 'start']);
+    const out = JSON.parse(stdout);
+    expect(out.cues).toEqual([{ start: '00:00:00.000' }, { start: '00:00:02.000' }]);
+    expect(out.text).toBe('So I was thinking\nwe ship & test');
+  });
+
+  it.each([
+    [['--format', 'srt'], '--format must be one of: text, vtt'],
+    [['--format', 'VTT'], '--format must be one of: text, vtt'],
+    [['--format', 'srt', '--json'], '--format must be one of: text, vtt'],
+    [['--format', 'vtt', '--json'], '--format vtt cannot be combined with --json'],
+    [['--fields', 'text'], '--fields only applies to --json output; add --json'],
+  ])('refuses %j before any Slack call', async (extra, message) => {
+    const { infoCalls, downloads } = stub(clip);
+    await transcript(['F0123456789', ...extra]);
+    expect(infoCalls).toEqual([]);
+    expect(downloads).toEqual([]);
+    expect(process.exitCode).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(message);
+  });
+
+  it.each([
+    ['processing', { transcription: { status: 'processing' } }, 'not_found', 'Slack is still transcribing this clip'],
+    ['failed', { transcription: { status: 'failed' } }, 'not_found', 'Slack could not transcribe this clip'],
+    ['none', { transcription: { status: 'none' } }, 'not_found', 'This clip has no transcript'],
+    ['no transcription', { transcription: undefined }, 'not_found', 'This clip has no transcript'],
+    ['complete without vtt', { vtt: undefined }, 'not_found',
+      'Slack reports this clip\'s transcript as complete but returned no transcript file'],
+    ['an unknown status', { transcription: { status: 'queued' } }, 'not_found',
+      'This clip has no readable transcript (transcription status: queued)'],
+    ['a non-media file', { mimetype: 'application/pdf', transcription: undefined, vtt: undefined }, 'invalid_input',
+      'This file is not an audio or video clip (application/pdf). Only clips have transcripts.'],
+  ])('fails on %s without downloading', async (_name, override, code, message) => {
+    const { downloads } = stub({ ...clip, ...override });
+    await transcript(['F0123456789', '--json']);
+    expect(lastError()).toMatchObject({ code, message, retryable: false });
+    expect(downloads).toEqual([]);
+    expect(stdout).toBe('');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('reports a sign-in page as auth_failed, for --format vtt too', async () => {
+    stub(clip, '<html><title>Sign in | Slack</title><body>Authentication required</body></html>');
+    await transcript(['F0123456789', '--format', 'vtt']);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('The downloaded content is a Slack sign-in page');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('refuses content that is not WebVTT, for --format vtt too', async () => {
+    stub(clip, '<html><body>Something else</body></html>');
+    await transcript(['F0123456789', '--format', 'vtt']);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('The transcript Slack returned is not a WebVTT file');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('reports a response without a file as not_found', async () => {
+    stub(undefined);
+    await transcript(['F0123456789', '--json']);
+    expect(lastError()).toEqual({ code: 'not_found', message: 'File not found', retryable: false });
   });
 });

@@ -43,7 +43,7 @@ They hold no Slack API knowledge.
 | `auth.ts` | `login`, `login-browser`, `login-auto`, `whoami`, `list`, `set-default`, `remove`, `logout`, `extract-tokens`, `parse-curl` |
 | `canvas.ts` | `list`, `read`, `comments`, `sections`, `create`, `edit` |
 | `conversations.ts` | `list`, `read`, `get`, `unread`, `mark-read`, `members list`/`add`/`remove`, `join`, `leave` |
-| `files.ts` | `info`, `read`, `download` |
+| `files.ts` | `info`, `read`, `transcript`, `download` |
 | `logs.ts` | `path`, `show`, `clear` |
 | `messages.ts` | `send`, `react`, `unreact`, `edit`, `delete`, `draft`, `list-drafts`, `send-draft`, `delete-draft`, `schedule`, `list-scheduled`, `delete-scheduled` |
 | `saved.ts` | `list`, `add`, `update`, `complete`, `reopen`, `remove` |
@@ -71,6 +71,7 @@ They hold no Slack API knowledge.
 | `schedule-time.ts` | `parseScheduleTime()`: the `--at` / `--in` of `messages schedule` → Slack's `post_at` (Unix seconds). Strict regexes instead of `Date.parse` or a date library; refuses impossible dates, skipped local times, the past and anything beyond `MAX_SCHEDULE_DAYS` (120). Pure, with an injected clock. `parseDueTime()`: the same `--at` formats for `saved add|update --due`, without the future check or the cap; refuses a time at or before the epoch (`date_due: 0` means no due date). |
 | `drafts.ts` | Validates draft-list limits, extracts text from `rich_text`, and projects undocumented responses into the public command contract. |
 | `canvas-parser.ts` | Slack canvas HTML → Markdown. |
+| `transcript.ts` | `files transcript`'s work: `transcriptUrl()` (the clip's `vtt` URL only when `transcription.status` is `complete`; processing, failed, none or a non-clip file throw), `parseWebVtt()` (cues with start/end/text, markup and NOTE/STYLE/REGION blocks dropped, character references decoded), `transcriptText()` and `parseTranscriptFormat()` (`--format text|vtt`). |
 | `canvas-sections.ts` | `canvas sections`'s lookup criteria (`buildSectionCriteria()`: `--type` / `--contains`, at least one, validated before any Slack call) and the section IDs read back from `canvases.sections.lookup` (`sectionsOf()`). |
 | `canvas-write.ts` | `canvas create` / `canvas edit`'s input: `readCanvasMarkdown()` (a file or `-` for stdin, bounded, with Slack's 1,048,576-character limit), `checkEditOptions()` / `buildCanvasChange()` (what each `canvases.edit` operation needs and allows, checked before any Slack call), and `isDestructiveOperation()` (`replace`/`delete` ask for confirmation). |
 | `canvas-comments.ts` | `canvas comments`'s work: maps the canvas ID to the hidden conversation holding its comments (`F…` → `C…`, undocumented Slack behaviour) and reads the comments with their replies. |

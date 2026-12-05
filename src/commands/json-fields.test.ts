@@ -77,9 +77,14 @@ const ANSWERS: Record<string, unknown> = {
       size: 5,
       url_private: 'https://files.slack.com/files-pri/T0123456789-F0123456789/notes.txt',
       permalink: 'https://acme.slack.com/files/U0123456789/F0123456789/notes.txt',
+      transcription: { status: 'complete', locale: 'en-US' },
+      vtt: 'https://files.slack.com/files-tmb/T0123456789-F0123456789-abc123/file.vtt',
     },
   },
-  downloadFile: '<h1>Notes</h1><p>hello</p>',
+  // A clip's transcript for `files transcript`; any other download is a canvas.
+  downloadFile: (url: string) => (url.endsWith('.vtt')
+    ? 'WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nHello\n\n00:00:01.500 --> 00:00:03.000\nworld\n'
+    : '<h1>Notes</h1><p>hello</p>'),
   lookupCanvasSections: { ok: true, sections: [{ id: 'temp:C:abc123' }, { id: 'temp:C:def456' }] },
   listCanvases: { ok: true, files: [{ id: 'F0123456789', title: 'Notes', created: 1712345678, size: 5, permalink: 'p' }] },
   listEmoji: { ok: true, emoji: { party: 'https://emoji.example.com/party.png', fiesta: 'alias:party' } },
@@ -122,7 +127,9 @@ function stubClient(): unknown {
       if (prop === 'then') return undefined;
       if (prop === 'workspaceHost') return 'acme.slack.com';
       if (prop === 'authType') return 'browser';
-      return async () => structuredClone(ANSWERS[prop as string] ?? { ok: true });
+      const answer = ANSWERS[prop as string];
+      if (typeof answer === 'function') return async (...args: unknown[]) => answer(...args);
+      return async () => structuredClone(answer ?? { ok: true });
     },
   });
 }
@@ -255,6 +262,7 @@ describe('--fields, in process', () => {
     'emoji get': ['party'],
     'files info': ['F0123456789'],
     'files read': ['F0123456789'],
+    'files transcript': ['F0123456789'],
     'search channels': ['deploy'],
     'search messages': ['deploy'],
     'search people': ['alice'],
@@ -279,6 +287,7 @@ describe('--fields, in process', () => {
     'emoji list': 'name',
     'files info': 'id',
     'files read': 'content',
+    'files transcript': 'text',
     'messages list-drafts': 'draft_id',
     'messages list-scheduled': 'scheduled_message_id',
     'saved list': 'type',

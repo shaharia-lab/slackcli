@@ -13,13 +13,14 @@ import { describeCommand, type CommandHelp } from '../lib/help.ts';
 import { confirmWrite } from './usergroups.ts';
 import { failCommand } from '../lib/command-errors.ts';
 import { CliError, InvalidInputError, NotFoundError } from '../lib/cli-errors.ts';
+import { parseTranscriptFormat, parseWebVtt, transcriptText, transcriptUrl } from '../lib/transcript.ts';
 
 // --help content, kept apart from the command chains below (#324).
 const HELP = {
   group: {
     summary: 'Inspect, read and download Slack files',
     description:
-      'Show a file\'s metadata, print a textual file, or download the original bytes. ' +
+      'Show a file\'s metadata, print a textual file or a clip\'s transcript, or download the original bytes. ' +
       'Every command takes a file ID (F...) or a Slack file URL. For canvases, "slackcli canvas read" converts to Markdown.',
   },
   info: {
@@ -51,6 +52,26 @@ const HELP = {
     ],
     json: '{ id, name, title, mimetype, source, content } - source is plain_text or original.',
     notes: ['<file-id-or-url> takes a file ID (F...) or a Slack file URL.'],
+  },
+  transcript: {
+    summary: 'Print the transcript of an audio or video clip',
+    fields: 'each item of cues',
+    description:
+      'Print the full transcript Slack made of an audio or video clip (files info shows only a preview). ' +
+      'By default it prints the text, one cue per line; --format vtt prints Slack\'s WebVTT file unchanged. ' +
+      'A clip Slack is still transcribing, could not transcribe, or has no transcript for fails instead of printing nothing.',
+    examples: [
+      'slackcli files transcript F0123456789',
+      'slackcli files transcript F0123456789 --format vtt',
+      'slackcli files transcript https://acme.slack.com/files/U0123456789/F0123456789/clip.mp4 --json',
+    ],
+    json:
+      '{ id, name, locale, status, cues: [{ start, end, text }], text } - start and end as written in the WebVTT file, ' +
+      'text is the cues\' text joined by newlines.',
+    notes: [
+      '<file-id-or-url> takes a file ID (F...) or a Slack file URL.',
+      'The transcript download is capped at 10 MB. --format vtt cannot be combined with --json.',
+    ],
   },
   download: {
     summary: 'Download the original bytes of a Slack file',
@@ -306,6 +327,52 @@ export function createFilesCommand(): Command {
         process.stdout.write(result.content + (result.content.endsWith('\n') ? '' : '\n'));
       } catch (err: any) {
         failCommand(err, { json: options.json, spinner, context: 'Failed to read file' });
+      }
+    });
+
+  describeCommand(files.command('transcript'), HELP.transcript)
+    .argument('<file-id-or-url>', 'Slack file ID or URL')
+    .option('--format <format>', 'Output format without --json: text or vtt', 'text')
+    .option('--workspace <id|name>', 'Workspace to use')
+    .option('--json', 'Output in JSON format', false)
+    .option(FIELDS_FLAG, FIELDS_DESCRIPTION)
+    .action(async (input, options) => {
+      const spinner = ora('Fetching file metadata...').start();
+
+      try {
+        const fields = fieldsOption(options);
+        const format = parseTranscriptFormat(options.format, options.json);
+        const fileId = normalizeIdentifier(input, 'file', '<file-id-or-url>');
+        const client = await getAuthenticatedClient(options.workspace);
+        warnOnWorkspaceMismatch(client, workspaceOf(input));
+        const file = fileFromResponse(await client.getFileInfo(fileId));
+        const url = transcriptUrl(file);
+
+        spinner.text = 'Downloading transcript...';
+        const vtt = await client.downloadFile(url, MAX_TEXT_FILE_SIZE);
+        if (isAuthPage(vtt)) {
+          throw new CliError('auth_failed', 'The downloaded content is a Slack sign-in page. Your token may have expired.');
+        }
+        // Parsed for --format vtt too, so only a real WebVTT file is printed.
+        const cues = parseWebVtt(vtt);
+        const text = transcriptText(cues);
+
+        spinner.succeed(`Transcript: ${file.title || file.name || file.id}`);
+        if (options.json) {
+          writeJson(applyFields('files transcript', {
+            id: file.id,
+            name: file.name,
+            locale: file.transcription?.locale,
+            status: file.transcription?.status,
+            cues,
+            text,
+          }, fields));
+          return;
+        }
+        const output = format === 'vtt' ? vtt : text;
+        if (output) process.stdout.write(output + (output.endsWith('\n') ? '' : '\n'));
+      } catch (err: any) {
+        failCommand(err, { json: options.json, spinner, context: 'Failed to read transcript' });
       }
     });
 

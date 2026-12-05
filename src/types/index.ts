@@ -117,6 +117,15 @@ export interface SlackFile {
   url_private_download?: string;
   permalink?: string;
   mode?: string;
+  // Audio and video clips: Slack's transcript as a WebVTT file, and its state.
+  vtt?: string;
+  transcription?: SlackFileTranscription;
+}
+
+export interface SlackFileTranscription {
+  status?: string;
+  locale?: string;
+  preview?: { content?: string; has_more?: boolean };
 }
 
 export interface SlackMessage {

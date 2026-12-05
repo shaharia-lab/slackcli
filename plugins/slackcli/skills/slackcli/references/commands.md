@@ -158,6 +158,7 @@ canvas create (--title=T | --markdown-file=F|-) [--channel=C] [--json]          
 canvas edit <F…|url> --operation=OP [--section=ID] [--markdown-file=F|-] [--title=T] [--yes] [--json]   # app token only; replace/delete need --yes
 files info <F…|url> [--json]                            # --json has private URLs
 files read <F…|url> [--raw] [--json]                    # text only, 10 MB cap; {id,name,title,mimetype,source,content}
+files transcript <F…|url> [--format text|vtt] [--json]  # clip transcript; {id,name,locale,status,cues:[{start,end,text}],text}; not ready/none → error
 files download <F…|url> --output PATH                   # refuses to overwrite
 emoji list [--filter=SUBSTR] [--limit=N] [--no-aliases] [--json]   |   emoji get <name> [--json]
 emoji add <name> (--file=PATH | --alias-for=NAME) [--json]   |   emoji remove <name> [--yes] [--json]   # browser auth only; remove is retry-safe

@@ -16,7 +16,7 @@ describe('parseWebVtt', () => {
 
   it('accepts a BOM, CRLF and lone CR line endings', () => {
     const expected = [{ start: '00:01.000', end: '00:02.000', text: 'Hi' }];
-    expect(parseWebVtt('﻿WEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nHi\r\n')).toEqual(expected);
+    expect(parseWebVtt('\uFEFFWEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nHi\r\n')).toEqual(expected);
     expect(parseWebVtt('WEBVTT\r\r00:01.000 --> 00:02.000\rHi\r')).toEqual(expected);
   });
 
@@ -59,7 +59,7 @@ describe('parseWebVtt', () => {
 
   it('decodes character references once', () => {
     expect(parseWebVtt('WEBVTT\n\n00:00.000 --> 00:01.000\nA &amp; B &lt;tag&gt; &amp;lt; &nbsp;x&lrm;&rlm; &copy;')[0].text)
-      .toBe('A & B <tag> &lt;  x‎‏ &copy;');
+      .toBe('A & B <tag> &lt; \u00A0x\u200E\u200F &copy;');
   });
 
   it('keeps the lines of a multi-line cue, dropping blank-after-markup ones', () => {

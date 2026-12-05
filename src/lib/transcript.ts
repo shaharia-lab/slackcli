@@ -29,9 +29,9 @@ const ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',
   gt: '>',
-  nbsp: ' ',
-  lrm: '‎',
-  rlm: '‏',
+  nbsp: '\u00A0',
+  lrm: '\u200E',
+  rlm: '\u200F',
 };
 const ENTITY_RE = /&(amp|lt|gt|nbsp|lrm|rlm);/g;
 
@@ -132,7 +132,7 @@ function parseCue(lines: string[]): TranscriptCue | null {
  * not parse are skipped. Throws when the content is not WebVTT at all.
  */
 export function parseWebVtt(vtt: string): TranscriptCue[] {
-  const normalized = vtt.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const normalized = vtt.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   if (!/^WEBVTT(?:[ \t\n]|$)/.test(normalized)) {
     throw new CliError('unknown', 'The transcript Slack returned is not a WebVTT file');
   }

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-05
+
 ### Added
 - **`files transcript` reads the full transcript of an audio or video clip**: `slackcli files transcript <file-id|url>` downloads the WebVTT file Slack keeps for a transcribed clip and prints its text, one cue per line, or the WebVTT file unchanged with `--format vtt`. `--json` prints `{ id, name, locale, status, cues: [{ start, end, text }], text }` and supports `--fields`. A clip Slack is still transcribing, could not transcribe or has no transcript for fails with `not_found`, and a file that is not a clip with `invalid_input`, instead of printing nothing. Works with both auth types (#526)
 - **`messages send --broadcast` also shows a thread reply in the channel**: the Slack "Also send to #channel" option, sent as `reply_broadcast` on `chat.postMessage` for both auth types. It needs `--thread-ts` or a message `--permalink` and fails with `invalid_input` otherwise; it cannot be combined with `--file`, whose upload flow has no broadcast option. `--dry-run` shows it in the payload (#512)

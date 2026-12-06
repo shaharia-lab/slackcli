@@ -94,11 +94,18 @@ messages delete-scheduled Q… [--yes] [--json]                                #
 `"#name"` / `name` / `@handle` / email (exact match; quote `#`); a bare name that is
 both a channel and a user is refused. `--file` is repeatable (one per attachment; several files
 share one message, all-or-nothing) and is exclusive with `--blocks`. `--broadcast` also shows a
-thread reply in the channel; it needs a thread (`--thread-ts` or a message `--permalink`) and is
-exclusive with `--file`. `--no-unfurl` posts without link previews and is also exclusive with `--file`. `--emoji` without
-colons. Only the authenticated identity's messages can be edited or deleted.
+thread reply in the channel and needs `--thread-ts` or a message `--permalink`.
+With `--broadcast --file`, use PNG, JPEG, GIF or WebP images. The images appear
+as blocks in the same reply. A dry run shows those blocks with null file IDs.
+If the send fails after upload, check `error.file_ids` for uploads that may
+remain in Slack. `--no-unfurl` posts without link previews and is
+exclusive with `--file`. `--emoji` takes a name without colons. Only the
+authenticated identity's messages can be edited or deleted. Editing sends only
+text and may drop image blocks from a broadcast reply.
 JSON: `send` → `{channel_id, ts, permalink?}` (`permalink` omitted if lookup fails);
-with `--file` → `{channel_id, file_id, file_ids}` (`file_id` is the first of `file_ids`). `edit` → `{channel_id, ts}`. `delete` → `{channel_id,ts,deleted,already_deleted}`
+with `--file` alone → `{channel_id, file_id, file_ids}` (`file_id` is the first of `file_ids`);
+with `--broadcast --file` → `{channel_id, ts, thread_ts, file_ids, permalink?}`.
+`edit` → `{channel_id, ts}`. `delete` → `{channel_id,ts,deleted,already_deleted}`
 (`message_not_found` exits 0 with `deleted:false,already_deleted:true`). `draft` → `{channel_id, draft_id}`.
 `list-drafts` → `{draft_count, drafts[]{draft_id,channel_id,text,date_created,file_ids,thread_ts?,date_scheduled?}}`.
 `send-draft` → `{channel_id,ts,permalink?}`; on cleanup failure it also returns

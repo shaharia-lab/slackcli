@@ -5,7 +5,7 @@
  * links, no frontmatter, an inline table of contents in some files. None of
  * that is wrong; it is just not what Starlight consumes. So rather than
  * reshaping the source (which would degrade it for everyone reading the
- * repository, and break README.md and CLAUDE.md's own pointers), this rewrites
+ * repository, and break README.md and AGENTS.md's own pointers), this rewrites
  * a copy at build time:
  *
  *   - the H1 becomes the frontmatter `title`, and is removed from the body,

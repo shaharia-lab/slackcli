@@ -1,7 +1,7 @@
 name: PR must link an open issue
 
 # Every pull request must be traceable to an open issue, per the repository
-# constitution in CLAUDE.md / CONTRIBUTING.md. The check fails unless the PR has
+# constitution in AGENTS.md / CONTRIBUTING.md. The check fails unless the PR has
 # at least one linked issue that is OPEN and (when `REQUIRED_ISSUE_LABELS` is
 # set) carries the triage label that marks it ready to be worked on. Links are
 # resolved via GraphQL `closingIssuesReferences`, populated by closing keywords

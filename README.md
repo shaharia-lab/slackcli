@@ -511,7 +511,7 @@ Looking for a place to start? Try
 [`good first issue`](https://github.com/shaharia-lab/slackcli/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 or [`help wanted`](https://github.com/shaharia-lab/slackcli/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
 
-The full policy is in [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md).
+The full policy is in [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 Security issues go through [SECURITY.md](SECURITY.md) — never a public issue.
 
 ### Contributors

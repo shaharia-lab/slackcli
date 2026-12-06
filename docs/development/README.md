@@ -51,7 +51,7 @@ human and AI contributors alike:
 4. Type-check, tests, and pre-commit hooks pass; commits are signed.
 
 Full text: [CONTRIBUTING.md](../../CONTRIBUTING.md), and the constitution at the
-top of [CLAUDE.md](../../CLAUDE.md).
+top of [AGENTS.md](../../AGENTS.md).
 
 Security issues go through [SECURITY.md](../../SECURITY.md), never a public
 issue.

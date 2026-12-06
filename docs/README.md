@@ -51,6 +51,6 @@ Start here if you want to *work on* SlackCLI.
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) before opening a pull request. In
 short: **every PR needs a linked GitHub issue, and that issue must carry the
 `ready-for-pr` label.** The full policy — which is binding on human and AI
-contributors alike — lives in [CLAUDE.md](../CLAUDE.md).
+contributors alike — lives in [AGENTS.md](../AGENTS.md).
 
 For security reports, follow [SECURITY.md](../SECURITY.md).

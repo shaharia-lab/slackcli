@@ -26,7 +26,7 @@ slackcli/
 ├── .github/requirements/         Hash-locked pip requirements for CI (pre-commit)
 ├── .pre-commit-config.yaml       Local checks mirroring CI
 ├── sonar-project.properties      SonarQube Cloud analysis settings (sonar.yml)
-├── CLAUDE.md                     Repository constitution + architecture notes
+├── AGENTS.md                     Repository constitution + architecture notes
 ├── CONTRIBUTING.md               Contribution policy
 ├── RELEASING.md                  Release schedule, versioning and deprecation policy
 └── dist/                         Build output (gitignored)

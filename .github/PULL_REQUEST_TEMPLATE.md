@@ -1,5 +1,5 @@
 <!--
-Per the repository constitution (CLAUDE.md), every PR must be linked to an open,
+Per the repository constitution (AGENTS.md), every PR must be linked to an open,
 triaged issue carrying the `ready-for-pr` label. PRs that skip this are likely
 to be rejected, even if the code is good.
 -->

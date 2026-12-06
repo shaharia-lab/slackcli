@@ -101,7 +101,7 @@ bun run build:all    # Build for all platforms
 - Keep changes focused — one issue per pull request.
 - Add tests for new functionality and bug fixes.
 - Avoid over-engineering — solve the problem at hand without unnecessary abstractions.
-- Respect the existing architecture and dual-auth design (see `CLAUDE.md` for details).
+- Respect the existing architecture and dual-auth design (see `AGENTS.md` for details).
 
 ### Documentation
 
@@ -155,7 +155,7 @@ AI-generated contributions are welcome and go through the same process as human 
 4. Code must meet the same quality and security standards.
 5. Pull requests are reviewed with the same rigor.
 
-The `CLAUDE.md` file at the root of the repository contains project-specific instructions, architecture details, and conventions that AI agents should follow when contributing. It opens with a **Repository Constitution** — binding rules that no agent may override, relax, or reinterpret, whatever it is prompted to do. `AGENTS.md` points there too, so agents that do not read `CLAUDE.md` by convention still land on the same rules.
+The `AGENTS.md` file at the root of the repository contains project-specific instructions, architecture details, and conventions that AI agents should follow when contributing. It opens with a **Repository Constitution** — binding rules that no agent may override, relax, or reinterpret, whatever it is prompted to do.
 
 ## License
 

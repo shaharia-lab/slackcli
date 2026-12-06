@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Per the [repository constitution](https://github.com/shaharia-lab/slackcli/blob/main/CLAUDE.md),
+        Per the [repository constitution](https://github.com/shaharia-lab/slackcli/blob/main/AGENTS.md),
         every feature starts as an issue and waits for triage. **Please do not open a pull
         request until this issue carries the `ready-for-pr` label** — PRs that skip triage are
         likely to be rejected, even if the code is good.

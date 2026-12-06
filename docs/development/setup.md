@@ -78,7 +78,7 @@ Run them all by hand with `pre-commit run --all-files`.
 
 **Never bypass a hook** — no `git commit --no-verify` / `-n`, no `SKIP=`, no
 re-running a commit with checks disabled. A failing hook means fix the code.
-This is constitution §5 in [CLAUDE.md](../../CLAUDE.md), and it binds AI agents
+This is constitution §5 in [AGENTS.md](../../AGENTS.md), and it binds AI agents
 as strictly as it binds people.
 
 ## Signed commits
@@ -110,7 +110,7 @@ The repository policy is binding, and it is stricter than most:
 4. Type-check, tests, and hooks must pass; commits must be signed.
 
 Full text: [CONTRIBUTING.md](../../CONTRIBUTING.md) and the constitution in
-[CLAUDE.md](../../CLAUDE.md).
+[AGENTS.md](../../AGENTS.md).
 
 ## Local config while developing
 

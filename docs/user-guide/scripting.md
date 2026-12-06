@@ -194,7 +194,9 @@ With `--json` the preview is one object on stdout:
   `channel_id` and `post_at` of the message found;
   `file`, `file_size`, the `files` list, `total_size` and `comment` for an
   upload (`file`/`file_size` describe the first file, `files`/`total_size` cover
-  the whole set — one or many); the `emoji`; `file` and `bytes`, or
+  the whole set — one or many), or with `--broadcast --file` the `text`,
+  `blocks` (image blocks with `slack_file.id: null`) and `reply_broadcast`
+  in place of `comment`; the `emoji`; `file` and `bytes`, or
   `alias_for`, for an added custom emoji; the `todo_state`, `date_due` (Unix
   seconds, `0` for none) and, to complete or reopen, `mark` of a saved item; the `add` or
   `remove` user IDs for a channel; for a user group, the fields to set, or

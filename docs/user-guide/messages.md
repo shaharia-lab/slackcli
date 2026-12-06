@@ -46,6 +46,10 @@ slackcli messages send --permalink="https://myteam.slack.com/archives/C123456789
 # A thread reply that also shows in the channel ("Also send to #channel")
 slackcli messages send --recipient-id=C1234567890 --thread-ts=1234567890.123456 --message="Fixed in v2" --broadcast
 
+# Broadcast one thread reply with its charts
+slackcli messages send --recipient-id=C1234567890 --thread-ts=1234567890.123456 \
+  --message="Results" --broadcast --file=./chart.png --file=./trend.webp --json
+
 # With a file attached
 slackcli messages send --recipient-id=C1234567890 --message="Here is the file" --file=./report.pdf
 
@@ -69,7 +73,7 @@ printf '%s' "$REPORT" | slackcli messages send --recipient-id=C1234567890 --mess
 | `--permalink <url>` | Replaces `--recipient-id` and `--thread-ts`; a reply link posts in its parent's thread ([details](links-and-timestamps.md#--permalink)) |
 | `--file <path>` | Attach a file; the message text becomes the comment. Repeatable — pass `--file` once per attachment to share several files in one message (all-or-nothing) |
 | `--blocks <json\|@file>` | Block Kit JSON array; cannot be combined with `--file` |
-| `--broadcast` | Also show the thread reply in the channel (Slack's "Also send to #channel"). Needs `--thread-ts` or a message `--permalink`; cannot be combined with `--file` |
+| `--broadcast` | Also show the thread reply in the channel (Slack's "Also send to #channel"). Needs `--thread-ts` or a message `--permalink`. With `--file`, accepts PNG, JPEG, GIF and WebP |
 | `--no-unfurl` | Post with `unfurl_links=false` and `unfurl_media=false`: links stay clickable but render no preview card. Applies to text and `--blocks` posts; cannot be combined with `--file`. Shown in `--dry-run` output when set |
 | `--json` | Print the delivered message as JSON instead of the human line |
 
@@ -84,10 +88,30 @@ message is posted.
 `--broadcast` sets Slack's `reply_broadcast` on `chat.postMessage`, so the reply
 appears both in its thread and in the channel. It works with both auth types and
 with `--users` plus `--thread-ts`. Without a thread it fails with
-`invalid_input` before anything is sent, and that includes a `--permalink` that
-links to a channel rather than a message. A file upload cannot be broadcast:
-Slack's upload flow has no such option, so `--broadcast` is refused together with
-`--file`. A `--dry-run` shows `reply_broadcast: true` in its payload.
+`invalid_input` before anything is sent, including when `--permalink` links
+to a channel. A `--dry-run` shows `reply_broadcast: true` in its payload.
+
+With `--broadcast --file`, SlackCLI uploads each image without sharing it
+and uses a shared backoff schedule to poll `files.info` for the pending images.
+It then posts one reply with the text and an image block for each upload. If
+Slack rejects the post with `invalid_blocks` or `invalid_slack_file`, SlackCLI
+waits two seconds and tries the post once more. Image blocks appear inline with
+the text. File cards and download buttons are available through regular
+`--file` sends.
+
+An unsupported file extension fails with `invalid_input` before any uploads.
+After upload, SlackCLI keeps polling while `files.info` reports no MIME type or
+`application/octet-stream`. A definite non-image MIME type stops the send with
+`invalid_input`. Readiness timeouts and incomplete or duplicate upload IDs
+return `network`. On any failure after upload, including a MIME type refusal,
+the files may remain in Slack. The error prints their known IDs, or returns
+them in `error.file_ids` under `--json`. Check the destination and your Slack
+files before retrying. App tokens need `files:write`, `files:read` and `chat:write`.
+
+Text is split at blank lines outside code fences. Keep each paragraph or
+fence within 3,000 characters and the combined number of text sections and
+images within 50. A dry run shows the paths and planned text and image blocks.
+Each image has `slack_file.id: null` until it is uploaded.
 
 On success the message timestamp is printed — capture it if you want to edit or
 react to the message later, or use `--json` to get it as structured data.
@@ -184,10 +208,12 @@ is delivered. If that lookup fails — a token without the scope, say — the ke
 is **omitted** rather than emitted as `null`; the send itself still succeeded.
 Test for the key rather than assuming it.
 
-With `--file`, the upload flow returns the attached files rather than a message
-timestamp, so that branch emits `channel_id`, `file_id`, and `file_ids` only.
+With `--file` alone, the upload flow emits `channel_id`, `file_id`, and `file_ids`.
 `file_ids` lists every uploaded file; `file_id` is the first of them, so a
 single-file caller reads it unchanged.
+
+With `--broadcast --file`, the reply returns `channel_id`, `ts`, `thread_ts`
+and `file_ids`, plus `permalink` when its lookup succeeds.
 
 A failure with `--json` writes nothing to stdout and exits `1`; the last line of
 stderr is a JSON error object with a stable `code`. See
@@ -260,6 +286,9 @@ Only messages posted by the authenticated user or app can be edited; ephemeral
 messages cannot. Links survive an edit — SlackCLI sends `parse=none` explicitly,
 because `chat.update` would otherwise default to `client` and escape
 `<url|label>` markup.
+
+Editing sends only the replacement text through `chat.update` and may drop
+image blocks added by `messages send --broadcast --file`.
 
 `--json` prints the edited message's identity instead of the human line. There
 is no permalink lookup here: the caller already had the message's location in

@@ -315,6 +315,7 @@ slackcli conversations mark-read C1234567890 --ts 1234567890.123456   # acknowle
 ```bash
 slackcli messages send --recipient-id=C1234567890 --message="Hello team!"
 slackcli messages send --permalink="$LINK" --message="On it"      # replies in-thread
+slackcli messages send --permalink="$LINK" --message="Results" --broadcast --file=./chart.png
 slackcli messages send --recipient-id=C123 --file=./report.pdf --message="Latest numbers"
 slackcli messages send --recipient-id=C123 --blocks=@blocks.json
 slackcli messages send --recipient-id=C123 --message-file=./release-notes.md

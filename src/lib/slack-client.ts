@@ -744,7 +744,8 @@ export class SlackClient {
   // the Slack UI attaches several files to one post. files.completeUploadExternal
   // takes a `files` array and a single `initial_comment`, so each path gets its
   // own getUploadURLExternal + PUT, then one completeUploadExternal call lists
-  // every uploaded file id against the one comment/thread.
+  // every uploaded file id against the one comment/thread. Without a channel,
+  // completion leaves the files unshared for use in image blocks.
   //
   // All-or-nothing: every path is validated up front, and any failure (a bad
   // path, an upload-URL error, a thrown or non-2xx PUT) throws before
@@ -752,7 +753,7 @@ export class SlackClient {
   // error's type and slackData intact. Slack never shares an upload ticket that
   // completeUpload did not reference, so a mid-way failure leaves no partial
   // message posted.
-  async uploadFilesExternal(channel: string, filePaths: string[], options: {
+  async uploadFilesExternal(channel: string | undefined, filePaths: string[], options: {
     initial_comment?: string;
     thread_ts?: string;
   } = {}): Promise<ExternalUploadCompleteResponse> {
@@ -812,10 +813,8 @@ export class SlackClient {
       uploaded.push({ id: uploadUrlResponse.file_id, title: filename });
     }
 
-    const params: Record<string, string> = {
-      files: JSON.stringify(uploaded),
-      channel_id: channel,
-    };
+    const params: Record<string, string> = { files: JSON.stringify(uploaded) };
+    if (channel !== undefined) params.channel_id = channel;
     if (options.initial_comment) params.initial_comment = options.initial_comment;
     if (options.thread_ts) params.thread_ts = options.thread_ts;
 

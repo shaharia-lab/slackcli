@@ -1,0 +1,138 @@
+import { basename } from 'node:path';
+import type { FilesInfoResponse } from '@slack/web-api';
+import { CliError, InvalidInputError } from './cli-errors.ts';
+import type { SlackClient } from './slack-client.ts';
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+const SECTION_LIMIT = 3_000;
+const MESSAGE_BLOCK_LIMIT = 50;
+const FILE_INFO_ATTEMPTS = 6;
+const POST_RETRY_DELAY_MS = 2_000;
+
+/** Validate the inputs before uploading and split text at blank lines outside code fences. */
+export function broadcastImageSections(message: string, filePaths: string[]): Array<Record<string, unknown>> {
+  const nonImages = filePaths.filter((path) => !IMAGE_EXT.test(path));
+  if (nonImages.length > 0) {
+    throw new InvalidInputError(
+      `--broadcast with --file only accepts PNG, JPEG, GIF or WebP images: ${nonImages.join(', ')}`,
+      'Remove the other files or send them without --broadcast.',
+    );
+  }
+
+  const sections: string[] = [];
+  let section = '';
+  let start = 0;
+  let separator = '';
+  // Keep the exact line endings within each section. A blank line inside a
+  // fence is part of that paragraph, even if the fence spans several lines.
+  function addParagraph(end: number, nextSeparator: string): void {
+    const paragraph = message.slice(start, end);
+    if (paragraph.length > SECTION_LIMIT) {
+      throw new InvalidInputError('A paragraph or code fence exceeds the 3000-character limit for an image broadcast');
+    }
+    if (section.length + separator.length + paragraph.length > SECTION_LIMIT) {
+      if (section.trim()) sections.push(section);
+      section = paragraph;
+    } else {
+      section += separator + paragraph;
+    }
+    separator = nextSeparator;
+    start = end + nextSeparator.length;
+  }
+
+  // An opener can start a line or follow text at the end of a line.
+  // Consume paired fences before looking for blank lines.
+  for (const match of message.matchAll(/(?:```(?=[\t ]*\r?\n)|^[\t ]*```)[\s\S]*?```|(\r?\n\r?\n)/gm)) {
+    if (match[1]) addParagraph(match.index, match[1]);
+  }
+  addParagraph(message.length, '');
+  if (section.trim()) sections.push(section);
+
+  if (sections.length + filePaths.length > MESSAGE_BLOCK_LIMIT) {
+    throw new InvalidInputError('An image broadcast can contain at most 50 text and image blocks combined');
+  }
+  return sections.map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } }));
+}
+
+function slackErrorCode(error: unknown): string | undefined {
+  return (error as { slackData?: { error?: string } } | null | undefined)?.slackData?.error;
+}
+
+async function imageIsReady(
+  client: Pick<SlackClient, 'getFileInfo'>,
+  id: string,
+  filename: string,
+): Promise<boolean> {
+  try {
+    const { file } = await client.getFileInfo(id) as FilesInfoResponse;
+    if (!file?.mimetype) return false;
+    const mimeType = file.mimetype.split(';', 1)[0].trim().toLowerCase();
+    if (!mimeType || mimeType === 'application/octet-stream') return false;
+    if (!mimeType.startsWith('image/')) {
+      throw new InvalidInputError(`Slack identified ${filename} (${id}) as ${file.mimetype}, which is not an image`);
+    }
+    // The upload can already exist while Slack is still generating its image
+    // metadata. Require a preview or dimensions before posting.
+    return Boolean(file.thumb_64 || file.thumb_360 || (Number(file.original_w) > 0 && Number(file.original_h) > 0));
+  } catch (error) {
+    const code = slackErrorCode(error);
+    if (code === 'file_not_found' || code === 'file_not_ready') return false;
+    throw error;
+  }
+}
+
+export async function uploadBroadcastImages(
+  client: Pick<SlackClient, 'uploadFilesExternal'>,
+  filePaths: string[],
+): Promise<string[]> {
+  // Without a channel, completion leaves the files unshared. The broadcast
+  // that references them shares them with the thread.
+  const upload = await client.uploadFilesExternal(undefined, filePaths);
+  return upload.files?.flatMap(({ id }) => id ? [id] : []) ?? [];
+}
+
+export async function waitForBroadcastImages(
+  client: Pick<SlackClient, 'getFileInfo'>,
+  filePaths: string[],
+  fileIds: string[],
+  sleep: (ms: number) => Promise<void> = Bun.sleep,
+): Promise<Array<Record<string, unknown>>> {
+  if (fileIds.length !== filePaths.length || new Set(fileIds).size !== fileIds.length) {
+    throw new CliError('network', 'Slack did not return a distinct file ID for each uploaded image');
+  }
+
+  const blocks = fileIds.map((id, index) => ({
+    type: 'image',
+    slack_file: { id },
+    alt_text: basename(filePaths[index]),
+  }));
+  // Share one backoff schedule across all pending files. The SlackClient
+  // rate limiter still paces individual requests.
+  let pending = blocks;
+  for (let attempt = 0; attempt < FILE_INFO_ATTEMPTS; attempt++) {
+    if (attempt > 0) await sleep(2_000 * attempt);
+    const ready = await Promise.all(pending.map(({ slack_file, alt_text }) => imageIsReady(client, slack_file.id, alt_text)));
+    pending = pending.filter((_, index) => !ready[index]);
+    if (pending.length === 0) return blocks;
+  }
+  const unprocessed = pending.map(({ slack_file, alt_text }) => `${alt_text} (${slack_file.id})`).join(', ');
+  throw new CliError('network', `Slack did not finish processing ${unprocessed} before the image broadcast timed out`);
+}
+
+export async function postBroadcastImageMessage(
+  client: Pick<SlackClient, 'postMessage'>,
+  channelId: string,
+  message: string,
+  post: Parameters<SlackClient['postMessage']>[2],
+): ReturnType<SlackClient['postMessage']> {
+  try {
+    return await client.postMessage(channelId, message, post);
+  } catch (error) {
+    const code = slackErrorCode(error);
+    // Retry one explicit rejection. Transport errors may mean Slack already
+    // accepted the message, so they must not trigger this fallback.
+    if (code !== 'invalid_blocks' && code !== 'invalid_slack_file') throw error;
+  }
+  await Bun.sleep(POST_RETRY_DELAY_MS);
+  return client.postMessage(channelId, message, post);
+}

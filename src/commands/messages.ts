@@ -32,6 +32,9 @@ import { resolveMessageText } from '../lib/message-input.ts';
 import { parseScheduleTime } from '../lib/schedule-time.ts';
 import { deleteMessage, removeReaction } from '../lib/message.ts';
 import { resolvePostThread } from '../lib/thread-parent.ts';
+import {
+  broadcastImageSections, postBroadcastImageMessage, uploadBroadcastImages, waitForBroadcastImages,
+} from '../lib/broadcast-images.ts';
 
 // Help text shared by several commands below.
 const THREAD_TS_NOTE =
@@ -75,6 +78,7 @@ const HELP = {
       'slackcli messages send --recipient-id="#general" --message "Deploy done"',
       'slackcli messages send --permalink https://acme.slack.com/archives/C0123456789/p1712345678123456 --message "Fixed"',
       'slackcli messages send --permalink https://acme.slack.com/archives/C0123456789/p1712345678123456 --message "Fixed" --broadcast',
+      'slackcli messages send --recipient-id C0123456789 --thread-ts 1712345678.123456 --message "Results" --broadcast --file ./chart.png --json',
       'slackcli messages send --recipient-id U0123456789 --message-file ./note.md --json',
       'slackcli messages send --users U0123456789,U0456789012 --message "Shared heads-up"',
       'slackcli messages send --recipient-id C0123456789 --message-file - < ./report.txt',
@@ -84,7 +88,8 @@ const HELP = {
     ],
     json:
       '{ channel_id, ts, permalink? } for a post; ' +
-      '{ channel_id, file_id, file_ids } with --file (file_id is the first of file_ids). ' +
+      '{ channel_id, file_id, file_ids } with --file alone (file_id is the first of file_ids); ' +
+      '{ channel_id, ts, thread_ts, file_ids, permalink? } with --broadcast --file. ' +
       'permalink is omitted when its lookup fails. channel_id is always the resolved ID.',
     notes: [
       RECIPIENT_NOTE,
@@ -95,14 +100,17 @@ const HELP = {
         'a channel link posts to the channel.',
       REPLY_LINK_NOTE,
       'One of --message or --message-file is required; they are mutually exclusive. ' +
-        'With --file the text becomes the file comment.',
+        'With --file alone the text becomes the file comment.',
       STDIN_NOTE,
       '--file is repeatable: pass it once per attachment (--file a.png --file b.png) to share ' +
         'several files in ONE message. It is all-or-nothing — if any file fails, the error names ' +
         'which one and at which step, and no message is posted.',
       '--blocks cannot be combined with --file; the message text is the notification fallback.',
       '--broadcast also shows a thread reply in the channel (Slack\'s "Also send to #channel"). ' +
-        'It needs a thread (--thread-ts or a message --permalink) and cannot be combined with --file.',
+        'It needs a thread (--thread-ts or a message --permalink). With --file, PNG, JPEG, GIF and WebP ' +
+        'images appear below the text in the same reply.',
+      'A dry run of an image broadcast shows image blocks with null file IDs. If the send fails after ' +
+        'upload, the error reports the known IDs of files that may remain in Slack.',
       '--no-unfurl posts with unfurl_links=false and unfurl_media=false so links stay clickable but ' +
         'render no preview card. It applies to text and --blocks posts and cannot be combined with --file.',
       'Sends immediately, with no confirmation prompt.',
@@ -173,6 +181,7 @@ const HELP = {
       MESSAGE_TEXT_NOTE,
       STDIN_NOTE,
       'Edits immediately, with no confirmation prompt.',
+      'Edits send only text and may drop image blocks from a reply sent with --broadcast --file.',
     ],
     dryRun: true,
   },
@@ -587,13 +596,14 @@ interface SendPayloadInput {
   filePaths?: string[];
   message: string;
   blocks?: Array<Record<string, unknown>>;
+  imageSections?: Array<Record<string, unknown>>;
   broadcast?: boolean;
   noUnfurl: boolean;
 }
 
 // The dry-run payload of `messages send`: the files to upload, or the text post.
 async function buildSendDryRunPayload(input: SendPayloadInput): Promise<Record<string, unknown>> {
-  const { filePaths, message, blocks, broadcast, noUnfurl } = input;
+  const { filePaths, message, blocks, imageSections, broadcast, noUnfurl } = input;
   if (!filePaths) {
     return { text: message, blocks, reply_broadcast: broadcast || undefined, ...(noUnfurl ? NO_UNFURL : {}) };
   }
@@ -607,7 +617,15 @@ async function buildSendDryRunPayload(input: SendPayloadInput): Promise<Record<s
     file_size: files[0].size,
     files: filePaths,
     total_size: files.reduce((sum, f) => sum + f.size, 0),
-    comment: message,
+    ...(imageSections
+      ? {
+        text: message,
+        blocks: [...imageSections, ...files.map(({ filename }) => ({
+          type: 'image', slack_file: { id: null }, alt_text: filename,
+        }))],
+        reply_broadcast: true,
+      }
+      : { comment: message }),
   };
 }
 
@@ -659,25 +677,20 @@ async function sendFiles(
   }
 }
 
-async function postText(
+async function emitSendReceipt(
   client: SlackClient,
-  channelId: string,
-  message: string,
-  post: Parameters<SlackClient['postMessage']>[2],
+  receipt: { channel_id: string; ts: string; thread_ts?: string; file_ids?: string[] },
   json: boolean,
   spinner: ReturnType<typeof ora>,
 ): Promise<void> {
-  const response = await client.postMessage(channelId, message, post);
-
   spinner.succeed('Message sent successfully!');
   if (json) {
     writeJson({
-      channel_id: channelId,
-      ts: response.ts,
-      ...(await permalinkField(client, channelId, response.ts)),
+      ...receipt,
+      ...(await permalinkField(client, receipt.channel_id, receipt.ts)),
     });
   } else {
-    success(`Message timestamp: ${response.ts}`);
+    success(`Message timestamp: ${receipt.ts}`);
   }
 }
 
@@ -735,13 +748,7 @@ export function createMessagesCommand(): Command {
       new Option('--blocks <json|@file>', 'Block Kit JSON array, inline or loaded from @file')
         .conflicts('file')
     )
-    .addOption(
-      // chat.postMessage's reply_broadcast. The file upload flow
-      // (files.completeUploadExternal) has no such field, so refuse --file
-      // rather than post a reply that is silently not broadcast.
-      new Option('--broadcast', 'Also send the thread reply to the channel (needs --thread-ts or a message --permalink)')
-        .conflicts('file')
-    )
+    .option('--broadcast', 'Also send the thread reply to the channel (needs a thread; images only with --file)')
     .addOption(
       // Commander stores the negated flag as options.unfurl (default true).
       new Option('--no-unfurl', 'Suppress link and media preview cards (text/--blocks posts, not --file)')
@@ -752,23 +759,25 @@ export function createMessagesCommand(): Command {
     .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
     .action(async (options) => {
       const spinner = ora('Sending message...').start();
+      let unsharedFileIds: string[] | undefined;
 
       try {
         requireBroadcastThread(options.broadcast, options.threadTs || options.permalink);
         const message = await resolveMessageText(options);
         const blocks = options.blocks ? await parseBlocksInput(options.blocks) : undefined;
+        // Validate before resolving the target, which may open a group DM.
+        const filePaths: string[] | undefined = options.file;
+        const imageSections = options.broadcast && filePaths ? broadcastImageSections(message, filePaths) : undefined;
 
         const send = await resolveSendTarget(options, spinner);
         requireBroadcastThread(options.broadcast, send.target.threadTs);
-
-        // --file is repeatable, so options.file is a string[] (or undefined).
-        const filePaths: string[] | undefined = options.file;
 
         if (options.dryRun) {
           const input: SendPayloadInput = {
             filePaths,
             message,
             blocks,
+            imageSections,
             broadcast: options.broadcast,
             noUnfurl: options.unfurl === false,
           };
@@ -780,7 +789,7 @@ export function createMessagesCommand(): Command {
         const channelId = await openRecipient(client, send.recipientId, spinner);
 
         spinner.text = 'Sending message...';
-        if (filePaths) {
+        if (filePaths && !imageSections) {
           await sendFiles(client, channelId, filePaths, message, target, options.json, spinner);
           return;
         }
@@ -791,9 +800,24 @@ export function createMessagesCommand(): Command {
           ...(options.broadcast ? { reply_broadcast: true } : {}),
           ...(options.unfurl === false ? NO_UNFURL : {}),
         };
-        await postText(client, channelId, message, post, options.json, spinner);
+        if (filePaths && imageSections) {
+          unsharedFileIds = await uploadBroadcastImages(client, filePaths);
+          const imageBlocks = await waitForBroadcastImages(client, filePaths, unsharedFileIds);
+          post.blocks = [...imageSections, ...imageBlocks];
+        }
+
+        const response = unsharedFileIds
+          ? await postBroadcastImageMessage(client, channelId, message, post)
+          : await client.postMessage(channelId, message, post);
+        const receipt = {
+          channel_id: channelId,
+          ts: response.ts,
+          ...(unsharedFileIds ? { thread_ts: target.threadTs, file_ids: unsharedFileIds } : {}),
+        };
+        unsharedFileIds = undefined;
+        await emitSendReceipt(client, receipt, options.json, spinner);
       } catch (err: any) {
-        failCommand(err, { json: options.json, spinner, context: 'Failed to send message' });
+        failCommand(err, { json: options.json, spinner, context: 'Failed to send message', unsharedFileIds });
       }
     });
 

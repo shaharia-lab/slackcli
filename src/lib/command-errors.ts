@@ -24,6 +24,8 @@ export interface CommandErrorObject {
   retryable: boolean;
   /** Slack's own error code, verbatim, when Slack returned one. */
   slack_error?: string;
+  /** IDs Slack returned for unshared uploads that may remain after a failure. */
+  file_ids?: string[];
 }
 
 // Slack error codes with a meaning more specific than `unknown`. The five
@@ -82,6 +84,7 @@ const SLACK_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
   invalid_limit: 'invalid_input',
   invalid_blocks: 'invalid_input',
   invalid_blocks_format: 'invalid_input',
+  invalid_slack_file: 'invalid_input',
   invalid_name: 'invalid_input',
   invalid_users: 'invalid_input',
   msg_too_long: 'invalid_input',
@@ -192,6 +195,8 @@ export interface FailCommandOptions {
   hint?: string;
   /** Replaces the error's own message, in both modes. */
   message?: string;
+  /** Acknowledged unshared uploads when the subsequent send fails. */
+  unsharedFileIds?: readonly string[];
 }
 
 /**
@@ -207,21 +212,28 @@ export interface FailCommandOptions {
  * `{"error":{…}}` object to stderr. stdout is never written.
  */
 export function failCommand(err: unknown, options: FailCommandOptions = {}): void {
-  const { json, spinner, context, hint } = options;
+  const { json, spinner, context, hint, unsharedFileIds } = options;
+  const fileIds = unsharedFileIds && [...new Set(unsharedFileIds)];
   process.exitCode = 1;
 
   if (json) {
     spinner?.stop();
     const classified = classify(err);
-    process.stderr.write(renderJsonError(toErrorObject({
+    const error = toErrorObject({
       ...classified,
       message: options.message ?? classified.message,
       hint: classified.hint ?? hint,
-    })));
+    });
+    if (fileIds) error.file_ids = fileIds;
+    process.stderr.write(renderJsonError(error));
     return;
   }
 
-  const message = options.message ?? messageOf(err);
+  let message = options.message ?? messageOf(err);
+  if (fileIds) {
+    const details = fileIds.length ? `File IDs: ${fileIds.join(', ')}.` : 'Slack returned no file IDs.';
+    message += `\nUploads may remain in Slack. ${details}`;
+  }
   // A transport error's own hint wins over the call site's, as under --json:
   // it names the recovery a rejected browser session needs (#568), where a
   // call site can only offer a generic hint. No other error's hint reaches text.

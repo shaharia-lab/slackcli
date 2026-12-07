@@ -9,18 +9,21 @@ const MESSAGE_BLOCK_LIMIT = 50;
 const FILE_INFO_ATTEMPTS = 6;
 const POST_RETRY_DELAY_MS = 2_000;
 
-// The section splitter, composed from named parts (S5843). Alternation order
-// matters: a paired fence is consumed before a blank line inside it can match.
+// The section splitter, composed from named pattern strings (S5843). Each
+// part stays a string: a part written as its own regex literal is scored
+// alone, out of context (S8786). Alternation order matters: a paired fence is
+// consumed before a blank line inside it can match.
+const FENCE = '```';
 // A fence opener either ends a line after text or starts a line.
-const FENCE_AFTER_TEXT = /```(?=[\t ]*\r?\n)/;
-const FENCE_AT_LINE_START = /^[\t ]*```/;
+const FENCE_AFTER_TEXT = String.raw`${FENCE}(?=[\t ]*\r?\n)`;
+const FENCE_AT_LINE_START = String.raw`^[\t ]*${FENCE}`;
 // Lazy, so the body stops at the first closing delimiter.
-const FENCE_BODY = /[\s\S]*?```/;
+const FENCE_BODY = String.raw`[\s\S]*?${FENCE}`;
 // The only capturing group: the separator between two paragraphs.
-const BLANK_LINE = /(\r?\n\r?\n)/;
+const BLANK_LINE = String.raw`(\r?\n\r?\n)`;
 /** Matches a paired code fence, or a blank line outside one (group 1). */
 const SECTION_SPLIT = new RegExp(
-  `(?:${FENCE_AFTER_TEXT.source}|${FENCE_AT_LINE_START.source})${FENCE_BODY.source}|${BLANK_LINE.source}`,
+  `(?:${FENCE_AFTER_TEXT}|${FENCE_AT_LINE_START})${FENCE_BODY}|${BLANK_LINE}`,
   'gm',
 );
 

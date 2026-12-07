@@ -9,6 +9,21 @@ const MESSAGE_BLOCK_LIMIT = 50;
 const FILE_INFO_ATTEMPTS = 6;
 const POST_RETRY_DELAY_MS = 2_000;
 
+// The section splitter, composed from named parts (S5843). Alternation order
+// matters: a paired fence is consumed before a blank line inside it can match.
+// A fence opener either ends a line after text or starts a line.
+const FENCE_AFTER_TEXT = /```(?=[\t ]*\r?\n)/;
+const FENCE_AT_LINE_START = /^[\t ]*```/;
+// Lazy, so the body stops at the first closing delimiter.
+const FENCE_BODY = /[\s\S]*?```/;
+// The only capturing group: the separator between two paragraphs.
+const BLANK_LINE = /(\r?\n\r?\n)/;
+/** Matches a paired code fence, or a blank line outside one (group 1). */
+export const SECTION_SPLIT = new RegExp(
+  `(?:${FENCE_AFTER_TEXT.source}|${FENCE_AT_LINE_START.source})${FENCE_BODY.source}|${BLANK_LINE.source}`,
+  'gm',
+);
+
 /** Validate the inputs before uploading and split text at blank lines outside code fences. */
 export function broadcastImageSections(message: string, filePaths: string[]): Array<Record<string, unknown>> {
   const nonImages = filePaths.filter((path) => !IMAGE_EXT.test(path));
@@ -42,7 +57,7 @@ export function broadcastImageSections(message: string, filePaths: string[]): Ar
 
   // An opener can start a line or follow text at the end of a line.
   // Consume paired fences before looking for blank lines.
-  for (const match of message.matchAll(/(?:```(?=[\t ]*\r?\n)|^[\t ]*```)[\s\S]*?```|(\r?\n\r?\n)/gm)) {
+  for (const match of message.matchAll(SECTION_SPLIT)) {
     if (match[1]) addParagraph(match.index, match[1]);
   }
   addParagraph(message.length, '');

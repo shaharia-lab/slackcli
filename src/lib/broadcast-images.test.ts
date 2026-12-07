@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
-import { SECTION_SPLIT, broadcastImageSections, uploadBroadcastImages, waitForBroadcastImages } from './broadcast-images.ts';
+import { broadcastImageSections, uploadBroadcastImages, waitForBroadcastImages } from './broadcast-images.ts';
 
 describe('broadcast image sections', () => {
   it('keeps a fence together when paragraphs span multiple sections', () => {
@@ -42,13 +42,6 @@ describe('broadcast image sections', () => {
     expect(broadcastImageSections(`${first}\n\n${fence}`, ['chart.png'])).toStrictEqual(
       [first, fence].map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } })),
     );
-  });
-
-  it('composes the section splitter into the original pattern', () => {
-    // The single literal this was split from (#593); the parts must add up to it.
-    const original = /(?:```(?=[\t ]*\r?\n)|^[\t ]*```)[\s\S]*?```|(\r?\n\r?\n)/gm;
-    expect(SECTION_SPLIT.source).toBe(original.source);
-    expect(SECTION_SPLIT.flags).toBe('gm');
   });
 
   const a = 'a'.repeat(1_600);

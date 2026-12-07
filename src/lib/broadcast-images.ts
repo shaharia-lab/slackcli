@@ -19,7 +19,7 @@ const FENCE_BODY = /[\s\S]*?```/;
 // The only capturing group: the separator between two paragraphs.
 const BLANK_LINE = /(\r?\n\r?\n)/;
 /** Matches a paired code fence, or a blank line outside one (group 1). */
-export const SECTION_SPLIT = new RegExp(
+const SECTION_SPLIT = new RegExp(
   `(?:${FENCE_AFTER_TEXT.source}|${FENCE_AT_LINE_START.source})${FENCE_BODY.source}|${BLANK_LINE.source}`,
   'gm',
 );

@@ -44,6 +44,26 @@ describe('broadcast image sections', () => {
     );
   });
 
+  const a = 'a'.repeat(1_600);
+  const b = 'b'.repeat(1_600);
+  const x = 'x'.repeat(750);
+  const crlfFenceAfterText = 'Out: ```\r\n' + x + '\r\n\r\n' + x + '\r\n```';
+  const indentedFence = '\t```\n' + x + '\n\n' + x + '\n```';
+  const taggedFence = '```ts\n' + x + '\n\n' + x + '\n```';
+  it.each([
+    ['LF and CRLF blank lines', `${a}\n\n${b}\r\n\r\nshort`, [a, `${b}\r\n\r\nshort`]],
+    ['a mixed LF/CRLF blank line', `${a}\n\r\n${b}`, [a, b]],
+    ['a CRLF fence opened after text', `${a}\r\n\r\n${crlfFenceAfterText}\r\n\r\n${b}`, [a, crlfFenceAfterText, b]],
+    ['an indented fence at line start', `${indentedFence}\n\n${a}`, [indentedFence, a]],
+    ['two fences, each closed by its own delimiter', `${indentedFence}\n\n${indentedFence}`, [indentedFence, indentedFence]],
+    ['a fence with a language tag after a paragraph', `${a}\n\n${taggedFence}`, [a, taggedFence]],
+    ['an unclosed fence', `\`\`\` open\n\n${a}\n\n${b}`, [`\`\`\` open\n\n${a}`, b]],
+  ])('splits %s exactly as before the refactor', (_label, message, expected) => {
+    expect(broadcastImageSections(message, ['chart.png'])).toStrictEqual(
+      expected.map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } })),
+    );
+  });
+
   it('counts both text and images toward the message block limit', () => {
     expect(() => broadcastImageSections('Results', Array(50).fill('chart.png'))).toThrow('at most 50');
   });

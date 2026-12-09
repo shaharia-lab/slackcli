@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { deleteMessage, fetchMessage, removeReaction } from './message.ts';
+import { deleteMessage, fetchMessage, planMessageEdit, removeReaction } from './message.ts';
 import type { SlackClient } from './slack-client.ts';
 
 function createMockClient(
@@ -257,5 +257,76 @@ describe('removeReaction', () => {
     const client = { removeReaction: () => Promise.reject(lookalike) };
 
     await expect(removeReaction(client, 'C123', '1.1', 'eyes')).rejects.toBe(lookalike);
+  });
+});
+
+describe('planMessageEdit (#591)', () => {
+  const IMAGE = { type: 'image', slack_file: { id: 'F0123456789' }, alt_text: 'chart.png', image_width: 800 };
+
+  it('sends the new text as sections followed by the kept images (browser)', async () => {
+    const client = createMockClient('browser', {
+      listMessages: () => Promise.resolve({
+        messages: { C123: [{ ts: '1.1', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'old' } }, IMAGE] }] },
+      }),
+    });
+
+    expect(await planMessageEdit(client, 'C123', '1.1', 'new\n\ntext')).toEqual({
+      blocks: [
+        { type: 'section', text: { type: 'mrkdwn', text: 'new\n\ntext' } },
+        { type: 'image', slack_file: { id: 'F0123456789' }, alt_text: 'chart.png' },
+      ],
+    });
+  });
+
+  it('reads through conversations.history on an app token', async () => {
+    let read: unknown;
+    const client = createMockClient('standard', {
+      getConversationHistory: (channel, opts) => {
+        read = { channel, opts };
+        return Promise.resolve({ messages: [{ ts: '1.1', blocks: [IMAGE] }] });
+      },
+    });
+
+    const plan = await planMessageEdit(client, 'C123', '1.1', 'new');
+    expect(read).toEqual({ channel: 'C123', opts: { latest: '1.1', oldest: '1.1', inclusive: true, limit: 1 } });
+    expect(plan.blocks).toHaveLength(2);
+    expect(plan.warning).toBeUndefined();
+  });
+
+  it('plans a text-only edit for a message without images', async () => {
+    const client = createMockClient('browser', {
+      listMessages: () => Promise.resolve({
+        messages: { C123: [{ ts: '1.1', blocks: [{ type: 'rich_text', elements: [] }] }] },
+      }),
+    });
+
+    expect(await planMessageEdit(client, 'C123', '1.1', 'new')).toEqual({});
+  });
+
+  it('warns and falls back to text only when the read fails', async () => {
+    const client = createMockClient('browser', {
+      listMessages: () => Promise.reject(new Error('channel_not_found')),
+    });
+
+    const plan = await planMessageEdit(client, 'C123', '1.1', 'new');
+    expect(plan.blocks).toBeUndefined();
+    expect(plan.warning).toContain('Could not read the message (channel_not_found)');
+    expect(plan.warning).toContain('text-only edit');
+  });
+
+  it('warns and falls back to text only when the message is not found', async () => {
+    const client = createMockClient('standard');
+
+    const plan = await planMessageEdit(client, 'C123', '1.1', 'new');
+    expect(plan.blocks).toBeUndefined();
+    expect(plan.warning).toContain('Could not find the message');
+  });
+
+  it('throws before any write when the new text breaks the block limits', async () => {
+    const client = createMockClient('browser', {
+      listMessages: () => Promise.resolve({ messages: { C123: [{ ts: '1.1', blocks: [IMAGE] }] } }),
+    });
+
+    await expect(planMessageEdit(client, 'C123', '1.1', 'x'.repeat(3_001))).rejects.toThrow('3000-character limit');
   });
 });

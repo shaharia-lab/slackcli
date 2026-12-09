@@ -1,5 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
-import { broadcastImageSections, uploadBroadcastImages, waitForBroadcastImages } from './broadcast-images.ts';
+import {
+  broadcastImageSections, imageMessageSections, keptImageBlocks, uploadBroadcastImages, waitForBroadcastImages,
+} from './broadcast-images.ts';
 
 describe('broadcast image sections', () => {
   it('keeps a fence together when paragraphs span multiple sections', () => {
@@ -144,5 +146,83 @@ describe('broadcast image uploads', () => {
     await expect(waitForBroadcastImages(client, ['one.png', 'two.png'], fileIds))
       .rejects.toMatchObject({ code: 'network', message: expect.stringContaining('distinct file ID') });
     expect(client.getFileInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe('image message sections (#591)', () => {
+  it('splits the text like the broadcast, without validating file paths', () => {
+    expect(imageMessageSections('one\n\ntwo', 2)).toEqual([
+      { type: 'section', text: { type: 'mrkdwn', text: 'one\n\ntwo' } },
+    ]);
+    expect(imageMessageSections('a', 1)).toEqual(broadcastImageSections('a', ['chart.png']));
+  });
+
+  it('counts the kept images against the 50-block limit', () => {
+    expect(() => imageMessageSections('text', 49)).not.toThrow();
+    expect(() => imageMessageSections('text', 50)).toThrow('at most 50 text and image blocks');
+  });
+
+  it('rejects a paragraph over the section limit', () => {
+    expect(() => imageMessageSections('x'.repeat(3_001), 1)).toThrow('3000-character limit');
+  });
+});
+
+describe('kept image blocks (#591)', () => {
+  it('keeps only the fields chat.update accepts from a read-back slack_file image', () => {
+    const read = {
+      type: 'image',
+      block_id: 'abc',
+      slack_file: { id: 'F0123456789', url: 'https://files.slack.com/files-pri/T0-F0/chart.png' },
+      image_url: 'https://files.slack.com/files-pri/T0-F0/chart.png',
+      image_width: 800,
+      image_height: 600,
+      image_bytes: 12345,
+      is_animated: false,
+      fallback: '800x600px image',
+      alt_text: 'chart.png',
+      title: { type: 'plain_text', text: 'Weekly chart', emoji: true },
+    };
+    expect(keptImageBlocks([read])).toEqual([
+      {
+        type: 'image',
+        slack_file: { id: 'F0123456789' },
+        alt_text: 'chart.png',
+        title: { type: 'plain_text', text: 'Weekly chart' },
+      },
+    ]);
+  });
+
+  it('keeps an image_url image when there is no slack_file id', () => {
+    expect(keptImageBlocks([{ type: 'image', image_url: 'https://example.com/a.png', alt_text: 'a' }])).toEqual([
+      { type: 'image', image_url: 'https://example.com/a.png', alt_text: 'a' },
+    ]);
+  });
+
+  it('defaults a missing alt_text, since Slack requires one', () => {
+    expect(keptImageBlocks([{ type: 'image', slack_file: { id: 'F1' } }])).toEqual([
+      { type: 'image', slack_file: { id: 'F1' }, alt_text: 'image' },
+    ]);
+  });
+
+  it('drops other block types, images with no source, and malformed entries, in order', () => {
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: 'hi' } },
+      { type: 'rich_text', elements: [] },
+      { type: 'image', slack_file: { id: '' }, alt_text: 'empty id' },
+      { type: 'image', slack_file: { url: 'https://files.slack.com/x.png' }, alt_text: 'url only' },
+      null,
+      'image',
+      { type: 'image', slack_file: { id: 'F2' }, alt_text: 'second', title: { type: 'plain_text', text: '' } },
+      { type: 'image', slack_file: { id: 'F1' }, alt_text: 'first' },
+    ];
+    expect(keptImageBlocks(blocks)).toEqual([
+      { type: 'image', slack_file: { id: 'F2' }, alt_text: 'second' },
+      { type: 'image', slack_file: { id: 'F1' }, alt_text: 'first' },
+    ]);
+  });
+
+  it('returns nothing when the message has no blocks array', () => {
+    expect(keptImageBlocks(undefined)).toEqual([]);
+    expect(keptImageBlocks({ type: 'image' })).toEqual([]);
   });
 });

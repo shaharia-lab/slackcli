@@ -36,7 +36,15 @@ export function broadcastImageSections(message: string, filePaths: string[]): Ar
       'Remove the other files or send them without --broadcast.',
     );
   }
+  return imageMessageSections(message, filePaths.length);
+}
 
+/**
+ * Split the text of a message that also carries `imageCount` image blocks
+ * into mrkdwn sections, at blank lines outside code fences. Throws when a
+ * paragraph or the whole message exceeds Slack's block limits.
+ */
+export function imageMessageSections(message: string, imageCount: number): Array<Record<string, unknown>> {
   const sections: string[] = [];
   let section = '';
   let start = 0;
@@ -46,7 +54,7 @@ export function broadcastImageSections(message: string, filePaths: string[]): Ar
   function addParagraph(end: number, nextSeparator: string): void {
     const paragraph = message.slice(start, end);
     if (paragraph.length > SECTION_LIMIT) {
-      throw new InvalidInputError('A paragraph or code fence exceeds the 3000-character limit for an image broadcast');
+      throw new InvalidInputError('A paragraph or code fence exceeds the 3000-character limit for a message with images');
     }
     if (section.length + separator.length + paragraph.length > SECTION_LIMIT) {
       if (section.trim()) sections.push(section);
@@ -66,10 +74,42 @@ export function broadcastImageSections(message: string, filePaths: string[]): Ar
   addParagraph(message.length, '');
   if (section.trim()) sections.push(section);
 
-  if (sections.length + filePaths.length > MESSAGE_BLOCK_LIMIT) {
-    throw new InvalidInputError('An image broadcast can contain at most 50 text and image blocks combined');
+  if (sections.length + imageCount > MESSAGE_BLOCK_LIMIT) {
+    throw new InvalidInputError('A message with images can contain at most 50 text and image blocks combined');
   }
   return sections.map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } }));
+}
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+/**
+ * The image blocks of a message read back from Slack, reduced to the fields
+ * chat.update accepts: `slack_file.id` or `image_url`, `alt_text` and a plain
+ * text `title`. Slack adds read-only fields (dimensions, byte size, block_id,
+ * the file's URL) that an update must not echo. Other block types and image
+ * blocks with neither source are dropped.
+ */
+export function keptImageBlocks(blocks: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(blocks)) return [];
+  const kept: Array<Record<string, unknown>> = [];
+  for (const block of blocks as Array<Record<string, any> | null>) {
+    if (block?.type !== 'image') continue;
+    let source: Record<string, unknown>;
+    if (nonEmptyString(block.slack_file?.id)) source = { slack_file: { id: block.slack_file.id } };
+    else if (nonEmptyString(block.image_url)) source = { image_url: block.image_url };
+    else continue;
+    // Slack requires alt_text on an image block; keep the original when present.
+    const image: Record<string, unknown> = {
+      type: 'image',
+      ...source,
+      alt_text: nonEmptyString(block.alt_text) ? block.alt_text : 'image',
+    };
+    if (nonEmptyString(block.title?.text)) image.title = { type: 'plain_text', text: block.title.text };
+    kept.push(image);
+  }
+  return kept;
 }
 
 function slackErrorCode(error: unknown): string | undefined {

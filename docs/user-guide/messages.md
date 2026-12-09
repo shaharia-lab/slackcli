@@ -106,7 +106,9 @@ After upload, SlackCLI keeps polling while `files.info` reports no MIME type or
 return `network`. On any failure after upload, including a MIME type refusal,
 the files may remain in Slack. The error prints their known IDs, or returns
 them in `error.file_ids` under `--json`. Check the destination and your Slack
-files before retrying. App tokens need `files:write`, `files:read` and `chat:write`.
+files before retrying. App tokens need `files:write`, `files:read` and `chat:write`,
+plus the conversation type's `*:history` scope if you later want `messages edit`
+to keep the images.
 
 Text is split at blank lines outside code fences. Keep each paragraph or
 fence within 3,000 characters and the combined number of text sections and
@@ -287,8 +289,16 @@ messages cannot. Links survive an edit — SlackCLI sends `parse=none` explicitl
 because `chat.update` would otherwise default to `client` and escape
 `<url|label>` markup.
 
-Editing sends only the replacement text through `chat.update` and may drop
-image blocks added by `messages send --broadcast --file`.
+An edit keeps the images of a reply sent with `messages send --broadcast
+--file`. SlackCLI reads the message first; when it has image blocks, the new
+text is sent as mrkdwn sections (split like the image broadcast) followed by
+those image blocks. A message without images gets a plain text update. If the
+message cannot be read, SlackCLI prints a warning and sends only the text. On
+an app token the read goes through `conversations.history`, so it needs the
+conversation type's `*:history` scope (`channels:history`, `groups:history`,
+`im:history` or `mpim:history`) in addition to `chat:write`, and it cannot
+find a thread reply by its timestamp alone. `--dry-run` shows the planned
+blocks.
 
 `--json` prints the edited message's identity instead of the human line. There
 is no permalink lookup here: the caller already had the message's location in

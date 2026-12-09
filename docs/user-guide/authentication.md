@@ -51,7 +51,7 @@ Useful scopes, by what you want to do:
 |---|---|
 | List channels | `channels:read`, `groups:read`, `im:read`, `mpim:read` |
 | Read history | `channels:history`, `groups:history`, `im:history`, `mpim:history` |
-| Send / edit messages | `chat:write` |
+| Send / edit messages | `chat:write` (an edit that keeps the images of a `--broadcast --file` reply also reads the message, so it needs the conversation type's `*:history` scope) |
 | React | `reactions:write` |
 | Mark a conversation as read | `channels:write`, `groups:write`, `im:write`, `mpim:write` |
 | Upload files | `files:write` |

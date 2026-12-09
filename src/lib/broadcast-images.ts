@@ -54,7 +54,7 @@ export function imageMessageSections(message: string, imageCount: number): Array
   function addParagraph(end: number, nextSeparator: string): void {
     const paragraph = message.slice(start, end);
     if (paragraph.length > SECTION_LIMIT) {
-      throw new InvalidInputError('A paragraph or code fence exceeds the 3000-character limit for an image broadcast');
+      throw new InvalidInputError('A paragraph or code fence exceeds the 3000-character limit for a message with images');
     }
     if (section.length + separator.length + paragraph.length > SECTION_LIMIT) {
       if (section.trim()) sections.push(section);
@@ -75,7 +75,7 @@ export function imageMessageSections(message: string, imageCount: number): Array
   if (section.trim()) sections.push(section);
 
   if (sections.length + imageCount > MESSAGE_BLOCK_LIMIT) {
-    throw new InvalidInputError('An image broadcast can contain at most 50 text and image blocks combined');
+    throw new InvalidInputError('A message with images can contain at most 50 text and image blocks combined');
   }
   return sections.map((text) => ({ type: 'section', text: { type: 'mrkdwn', text } }));
 }

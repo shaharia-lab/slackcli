@@ -734,6 +734,24 @@ describe('SlackClient.updateMessage', () => {
 
     expect(client.calls[0]!.params.parse).toBe('none');
   });
+
+  it('sends blocks alongside the fallback text when given (#591)', async () => {
+    const client = new TestSlackClient();
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: 'Fixed' } },
+      { type: 'image', slack_file: { id: 'F0123456789' }, alt_text: 'chart.png' },
+    ];
+
+    await client.updateMessage('C123', '1234567890.123456', 'Fixed', blocks);
+
+    expect(client.calls[0]!.params).toEqual({
+      channel: 'C123',
+      ts: '1234567890.123456',
+      text: 'Fixed',
+      parse: 'none',
+      blocks,
+    });
+  });
 });
 
 describe('SlackClient.deleteMessage', () => {

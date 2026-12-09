@@ -100,8 +100,9 @@ as blocks in the same reply. A dry run shows those blocks with null file IDs.
 If the send fails after upload, check `error.file_ids` for uploads that may
 remain in Slack. `--no-unfurl` posts without link previews and is
 exclusive with `--file`. `--emoji` takes a name without colons. Only the
-authenticated identity's messages can be edited or deleted. Editing sends only
-text and may drop image blocks from a broadcast reply.
+authenticated identity's messages can be edited or deleted. Editing keeps the
+image blocks of a broadcast reply (it reads the message first; if the read
+fails it warns and sends only text).
 JSON: `send` → `{channel_id, ts, permalink?}` (`permalink` omitted if lookup fails);
 with `--file` alone → `{channel_id, file_id, file_ids}` (`file_id` is the first of `file_ids`);
 with `--broadcast --file` → `{channel_id, ts, thread_ts, file_ids, permalink?}`.

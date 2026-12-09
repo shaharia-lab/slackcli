@@ -30,7 +30,7 @@ import { InvalidInputError, NotFoundError } from '../lib/cli-errors.ts';
 import { resolveIdentifier, resolveUserList, lazyClient, splitUserRefs } from '../lib/name-resolver.ts';
 import { resolveMessageText } from '../lib/message-input.ts';
 import { parseScheduleTime } from '../lib/schedule-time.ts';
-import { deleteMessage, removeReaction } from '../lib/message.ts';
+import { deleteMessage, planMessageEdit, removeReaction } from '../lib/message.ts';
 import { resolvePostThread } from '../lib/thread-parent.ts';
 import {
   broadcastImageSections, postBroadcastImageMessage, uploadBroadcastImages, waitForBroadcastImages,
@@ -181,7 +181,8 @@ const HELP = {
       MESSAGE_TEXT_NOTE,
       STDIN_NOTE,
       'Edits immediately, with no confirmation prompt.',
-      'Edits send only text and may drop image blocks from a reply sent with --broadcast --file.',
+      'Image blocks (from --broadcast --file) are kept: the new text is sent as sections followed by the images. ' +
+        'If the message cannot be read first, a warning is printed and only the text is sent.',
     ],
     dryRun: true,
   },
@@ -951,6 +952,13 @@ export function createMessagesCommand(): Command {
         const client = await getAuthenticatedClient(options.workspace);
         warnOnWorkspaceMismatch(client, target.workspace);
         const channelId = await resolveTargetArg(client, options.channelId, target.channelId, '--channel-id', spinner);
+        // Read the message first so an edit keeps its image blocks (#591).
+        const { blocks, warning: readWarning } = await planMessageEdit(client, channelId, target.timestamp, message);
+        if (readWarning) {
+          spinner.stop();
+          warning(readWarning);
+          spinner.start();
+        }
 
         if (options.dryRun) {
           spinner.stop();
@@ -959,7 +967,7 @@ export function createMessagesCommand(): Command {
               client,
               'edit message',
               { kind: 'message', id: channelId, ts: target.timestamp },
-              { text: message },
+              blocks ? { text: message, blocks } : { text: message },
               { lookupName: true },
             ),
             options.json,
@@ -971,6 +979,7 @@ export function createMessagesCommand(): Command {
           channelId,
           target.timestamp,
           message,
+          blocks,
         );
 
         spinner.succeed('Message updated successfully!');

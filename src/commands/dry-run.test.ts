@@ -82,6 +82,11 @@ function answer(method: string, params: Record<string, unknown>): unknown {
       return { ok: true, scheduled_messages: [{ id: 'Q0123ABCDEF', channel_id: 'C0123456789', post_at: 1791791400 }] };
     case 'users.lookupByEmail':
       return { ok: true, user: { id: 'U0123456789' } };
+    // messages edit reads the message to keep its image blocks (#591).
+    case 'messages.list':
+      return { ok: true, messages: { C0123456789: [{ ts: '1712345678.000100', text: 'old' }] } };
+    case 'conversations.history':
+      return { ok: true, messages: [{ ts: '1712345678.000100', text: 'old' }] };
     default:
       throw new Error(`unexpected read ${method}`);
   }

@@ -722,11 +722,19 @@ export class SlackClient {
     return this.request('chat.getPermalink', { channel, message_ts: messageTs });
   }
 
-  async updateMessage(channel: string, ts: string, text: string): Promise<any> {
+  async updateMessage(
+    channel: string,
+    ts: string,
+    text: string,
+    blocks?: Array<Record<string, unknown>>,
+  ): Promise<any> {
     // `parse` must be explicit: chat.update defaults it to `client` (unlike
     // chat.postMessage, which defaults to `none`), and that escapes the
     // `<url|label>` markup in the text, so editing a message kills its links.
-    return this.request('chat.update', { channel, ts, text, parse: 'none' });
+    const params: Record<string, any> = { channel, ts, text, parse: 'none' };
+    // With blocks, the text is the notification fallback (as in postMessage).
+    if (blocks) params.blocks = blocks;
+    return this.request('chat.update', params);
   }
 
   async deleteMessage(channel: string, ts: string): Promise<any> {

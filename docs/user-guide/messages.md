@@ -287,8 +287,13 @@ messages cannot. Links survive an edit — SlackCLI sends `parse=none` explicitl
 because `chat.update` would otherwise default to `client` and escape
 `<url|label>` markup.
 
-Editing sends only the replacement text through `chat.update` and may drop
-image blocks added by `messages send --broadcast --file`.
+An edit keeps the images of a reply sent with `messages send --broadcast
+--file`. SlackCLI reads the message first; when it has image blocks, the new
+text is sent as mrkdwn sections (split like the image broadcast) followed by
+those image blocks. A message without images gets a plain text update. If the
+message cannot be read (on an app token, `conversations.history` cannot find a
+thread reply by its timestamp alone), SlackCLI prints a warning and sends only
+the text. `--dry-run` shows the planned blocks.
 
 `--json` prints the edited message's identity instead of the human line. There
 is no permalink lookup here: the caller already had the message's location in

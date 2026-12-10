@@ -208,7 +208,7 @@ export interface FailCommandOptions {
   spinner?: Pick<Ora, 'fail' | 'stop'>;
   /** Text mode: the spinner's failure line, printed above the error. */
   context?: string;
-  /** The dim line under the error in text mode, and `hint` under `--json`; in both, an error's own hint wins (in text mode, only a transport error's). */
+  /** The dim line under the error in text mode, and `hint` under `--json`; in both, an error's own hint wins (in text mode, only a transport error's or a Slack code's from `SLACK_HINT_MAP`). */
   hint?: string;
   /** Replaces the error's own message, in both modes. */
   message?: string;

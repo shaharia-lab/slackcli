@@ -145,7 +145,8 @@ command detects itself throws (or passes) a typed error from
 `src/lib/cli-errors.ts` — `InvalidInputError`, `NotFoundError`,
 `UnsupportedAuthTypeError`, `ConfirmationRequiredError`, or `CliError` with a
 code — so `classifyError()` never has to read message text. Slack's own codes
-are mapped in `SLACK_CODE_MAP`; add a code there rather than matching a message.
+are mapped in `SLACK_CODE_MAP`; add a code there rather than matching a message,
+and a recovery hint in `SLACK_HINT_MAP` when the CLI can name one.
 A write gate is `if (!(await confirmWrite(prompt, options.yes, options.json))) return;`:
 `confirmWrite()` has already reported the refusal and set the exit code.
 

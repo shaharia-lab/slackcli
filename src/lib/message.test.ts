@@ -67,6 +67,90 @@ describe('fetchMessage', () => {
     });
   });
 
+  describe('browser auth on a workspace-level login after an Enterprise Grid migration (#597)', () => {
+    const restricted = () =>
+      Object.assign(new Error('Slack API error: team_is_restricted'), { slackData: { ok: false, error: 'team_is_restricted' } });
+
+    it('falls back to conversations.history and returns the top-level message', async () => {
+      let capturedChannel: string | undefined;
+      let capturedOpts: any;
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(restricted()),
+        getConversationHistory: (channel: string, opts: any) => {
+          capturedChannel = channel;
+          capturedOpts = opts;
+          return Promise.resolve({ messages: [{ ts: '1744346513.339549', text: 'Hello', type: 'message' }] });
+        },
+      });
+
+      const msg = await fetchMessage(client, 'C123', '1744346513.339549');
+      expect(msg?.text).toBe('Hello');
+      expect(capturedChannel).toBe('C123');
+      expect(capturedOpts).toEqual({ latest: '1744346513.339549', oldest: '1744346513.339549', inclusive: true, limit: 1 });
+    });
+
+    it('rethrows the original team_is_restricted error when the fallback finds nothing (a thread reply)', async () => {
+      const original = restricted();
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(original),
+        getConversationHistory: () => Promise.resolve({ messages: [] }),
+      });
+
+      await expect(fetchMessage(client, 'C123', '1.2')).rejects.toBe(original);
+    });
+
+    it('rethrows the original error when conversations.history returns no messages field', async () => {
+      const original = restricted();
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(original),
+        getConversationHistory: () => Promise.resolve({ ok: true }),
+      });
+
+      await expect(fetchMessage(client, 'C123', '1.2')).rejects.toBe(original);
+    });
+
+    it('lets a failing fallback surface its own error', async () => {
+      const historyError = Object.assign(new Error('Slack API error: channel_not_found'), { slackData: { ok: false, error: 'channel_not_found' } });
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(restricted()),
+        getConversationHistory: () => Promise.reject(historyError),
+      });
+
+      await expect(fetchMessage(client, 'C123', '1.1')).rejects.toBe(historyError);
+    });
+
+    it.each([
+      ['another Slack code', Object.assign(new Error('Slack API error: channel_not_found'), { slackData: { ok: false, error: 'channel_not_found' } })],
+      ['the code only in the message text', new Error('Slack API error: team_is_restricted')],
+      ['a non-Error value', 'boom'],
+    ])('does not fall back for %s', async (_label, thrown) => {
+      let historyCalled = false;
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(thrown),
+        getConversationHistory: () => {
+          historyCalled = true;
+          return Promise.resolve({ messages: [{ ts: '1.1', text: 'Hello' }] });
+        },
+      });
+
+      await expect(fetchMessage(client, 'C123', '1.1')).rejects.toBe(thrown);
+      expect(historyCalled).toBe(false);
+    });
+
+    it('lets messages edit read the message through the fallback', async () => {
+      const client = createMockClient('browser', {
+        listMessages: () => Promise.reject(restricted()),
+        getConversationHistory: () => Promise.resolve({
+          messages: [{ ts: '1.1', text: 'old', blocks: [{ type: 'image', image_url: 'https://acme.slack.com/a.png', alt_text: 'a' }] }],
+        }),
+      });
+
+      const plan = await planMessageEdit(client, 'C123', '1.1', 'new text');
+      expect(plan.warning).toBeUndefined();
+      expect(plan.blocks?.at(-1)).toEqual({ type: 'image', image_url: 'https://acme.slack.com/a.png', alt_text: 'a' });
+    });
+  });
+
   describe('standard auth', () => {
     it('fetches a top-level message via conversations.history', async () => {
       const client = createMockClient('standard', {

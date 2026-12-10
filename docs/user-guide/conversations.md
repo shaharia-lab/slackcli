@@ -122,6 +122,14 @@ thread replies. With a standard token it can only resolve **top-level** messages
 Slack API returns that from a reply timestamp alone. Read the thread instead:
 `conversations read <channel> --thread-ts=<parent>`.
 
+**Enterprise Grid.** After a workspace moves into an Enterprise Grid org, Slack
+answers `team_is_restricted` to the browser lookup for the old workspace-level
+login. `get` then falls back to the same top-level lookup a standard token uses,
+so top-level messages still resolve; a thread reply fails with
+`team_is_restricted` (`permission_denied`) and a hint to use the org-level login
+(`--workspace <org-id>`, or `slackcli auth set-default <org-id>`). `messages edit`
+reads the message the same way.
+
 ## `conversations unread`
 
 ```bash

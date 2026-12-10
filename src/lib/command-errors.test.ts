@@ -89,6 +89,20 @@ describe('classifyError', () => {
     expect(result.message).toBe(`Slack API error: ${code}`);
   });
 
+  it('maps team_is_restricted to permission_denied, with the org-login hint (#597)', () => {
+    expect(classifyError(slackError('team_is_restricted'))).toEqual({
+      code: 'permission_denied',
+      message: 'Slack API error: team_is_restricted',
+      hint: expect.stringContaining('slackcli auth set-default <org-id>'),
+      retryable: false,
+      slack_error: 'team_is_restricted',
+    });
+  });
+
+  it('gives no hint for a Slack code the CLI has none for', () => {
+    expect(classifyError(slackError('channel_not_found')).hint).toBeUndefined();
+  });
+
   it('does not read a Slack code from a slackData without one (conversations.leave not_in_channel shape)', () => {
     const err = Object.assign(new Error('Slack API error: Unknown API error'), { slackData: { ok: false, not_in_channel: true } });
     expect(classifyError(err)).toEqual({ code: 'unknown', message: 'Slack API error: Unknown API error', retryable: false });
@@ -366,6 +380,41 @@ describe('failCommand', () => {
       const spinner = fakeSpinner();
       failCommand(new SlackTransportError('Slack API error: fetch failed', undefined, undefined, true), { spinner: spinner as any });
       expect(stderr).toBe('');
+    });
+  });
+
+  describe('a Slack code with its own hint (#597)', () => {
+    it('prints the hint under the error line in text mode, over the call site\'s', () => {
+      const spinner = fakeSpinner();
+      failCommand(slackError('team_is_restricted'), { spinner: spinner as any, context: 'Failed to fetch message', hint: 'call-site hint' });
+      expect(spinner.fail).toHaveBeenCalledWith('Failed to fetch message');
+      expect(stderr).toContain('Error: Slack API error: team_is_restricted');
+      expect(stderr).toContain('Enterprise Grid org');
+      expect(stderr).toContain('slackcli auth set-default <org-id>');
+      expect(stderr).not.toContain('call-site hint');
+    });
+
+    it('prints the hint after a spinner failed with the message alone', () => {
+      const spinner = fakeSpinner();
+      failCommand(slackError('team_is_restricted'), { spinner: spinner as any });
+      expect(spinner.fail).toHaveBeenCalledWith('Slack API error: team_is_restricted');
+      expect(stderr).toContain('--workspace <org-id>');
+    });
+
+    it('puts the hint in the JSON error object, over the call site\'s', () => {
+      failCommand(slackError('team_is_restricted'), { json: true, hint: 'call-site hint' });
+      const { error } = JSON.parse(stderr);
+      expect(error.code).toBe('permission_denied');
+      expect(error.slack_error).toBe('team_is_restricted');
+      expect(error.hint).toContain('slackcli auth set-default <org-id>');
+      expect(Object.keys(error)).toEqual(['code', 'message', 'hint', 'retryable', 'slack_error']);
+    });
+
+    it('does not lend the hint to a CLI error that carries the same slackData', () => {
+      const err = Object.assign(new CliError('not_found', 'Message not found'), { slackData: { ok: false, error: 'team_is_restricted' } });
+      failCommand(err, { context: 'x', hint: 'call-site hint' });
+      expect(stderr).toContain('call-site hint');
+      expect(stderr).not.toContain('Enterprise Grid org');
     });
   });
 

@@ -198,7 +198,23 @@ Slack API exposes. Read the thread instead:
 slackcli conversations read C1234567890 --thread-ts=<parent-ts>
 ```
 
-Browser auth does not have this limitation.
+Browser auth does not have this limitation, except on a workspace-level login
+of a workspace migrated into an Enterprise Grid org (see below).
+
+## `team_is_restricted` after an Enterprise Grid migration
+
+When your workspace moves into an Enterprise Grid org, a browser login saved
+before the move is a **workspace-level** session (`T…`). Slack refuses some calls
+for it with `team_is_restricted`, reported as `permission_denied`, while others
+(`conversations read`, `search messages`) keep working. `conversations get`
+falls back to a lookup that still works for top-level messages, but a thread
+reply needs the **org-level** login (`E…`). Log in to the org with
+`auth login-auto`, then use it for one command or make it the default:
+
+```bash
+slackcli conversations get C1234567890 1234567890.123456 --workspace E0123456789
+slackcli auth set-default E0123456789
+```
 
 ## Drafts fail with `requires browser authentication`
 

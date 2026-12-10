@@ -57,6 +57,8 @@ const SLACK_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
   no_permission: 'permission_denied',
   permission_denied: 'permission_denied',
   enterprise_is_restricted: 'permission_denied',
+  // A workspace-level login on a workspace migrated into an Enterprise Grid org (#597).
+  team_is_restricted: 'permission_denied',
   team_access_not_granted: 'permission_denied',
   ekm_access_denied: 'permission_denied',
   // canvases.*: canvases turned off for the team, or a free-team limit.
@@ -102,6 +104,16 @@ const SLACK_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
   service_unavailable: 'network',
   request_timeout: 'network',
   internal_error: 'network',
+};
+
+/**
+ * The recovery a Slack code calls for, when the CLI can name one. It wins over
+ * a call site's generic hint in both modes, as a transport error's does.
+ */
+const SLACK_HINT_MAP: Readonly<Record<string, string>> = {
+  team_is_restricted:
+    'This workspace is part of an Enterprise Grid org, and Slack refuses this call for its workspace-level login. ' +
+    'Use the org-level login: pass --workspace <org-id>, or run "slackcli auth set-default <org-id>".',
 };
 
 /** Only these can succeed on a plain retry; everything else needs a change first. */
@@ -151,7 +163,12 @@ function classify(err: unknown): Classified {
   }
   const slackError = slackErrorOf(err);
   if (slackError) {
-    return { code: SLACK_CODE_MAP[slackError] ?? 'unknown', message: messageOf(err), slackError };
+    return {
+      code: SLACK_CODE_MAP[slackError] ?? 'unknown',
+      message: messageOf(err),
+      hint: SLACK_HINT_MAP[slackError],
+      slackError,
+    };
   }
   if (err instanceof SlackTransportError) {
     return { code: transportCode(err), message: messageOf(err), hint: err.hint };
@@ -236,8 +253,9 @@ export function failCommand(err: unknown, options: FailCommandOptions = {}): voi
   }
   // A transport error's own hint wins over the call site's, as under --json:
   // it names the recovery a rejected browser session needs (#568), where a
-  // call site can only offer a generic hint. No other error's hint reaches text.
-  const textHint = (err instanceof SlackTransportError ? err.hint : undefined) ?? hint;
+  // call site can only offer a generic hint. So does a Slack code's own hint
+  // (#597). No other error's hint reaches text.
+  const textHint = (err instanceof SlackTransportError ? err.hint : undefined) ?? slackCodeHint(err) ?? hint;
   if (spinner && context === undefined) {
     spinner.fail(message);
     if (textHint) printHint(textHint);
@@ -245,6 +263,14 @@ export function failCommand(err: unknown, options: FailCommandOptions = {}): voi
   }
   spinner?.fail(context);
   printError(message, textHint);
+}
+
+// The hint SLACK_HINT_MAP holds for a Slack error, only when classify() would
+// read that code too (an auth or CLI error is classified first).
+function slackCodeHint(err: unknown): string | undefined {
+  if (err instanceof SlackAuthError || err instanceof CliError) return undefined;
+  const slackError = slackErrorOf(err);
+  return slackError ? SLACK_HINT_MAP[slackError] : undefined;
 }
 
 // Set once per run from the program's preAction hook, for the last-resort

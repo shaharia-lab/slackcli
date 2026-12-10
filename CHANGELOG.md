@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`messages edit` keeps the images of a `--broadcast --file` reply**: the edit reads the message first and, when it has image blocks, sends the new text as sections followed by those images instead of text alone, which made Slack drop them. A message without images still gets a plain text update; if the message cannot be read, a warning is printed and only the text is sent. `--dry-run` shows the planned blocks (#591)
+- **`conversations get` works again on a workspace-level browser login after an Enterprise Grid migration**: when Slack answers `team_is_restricted` to the browser message lookup, SlackCLI falls back to `conversations.history`, so top-level messages resolve as with a standard token. A thread reply it cannot resolve that way fails with `team_is_restricted`, now reported as `permission_denied` with a hint to use the org-level login (`--workspace <org-id>` or `auth set-default <org-id>`). `messages edit` reads the message the same way (#597)
 
 ## [0.20.0] - 2026-12-05
 

@@ -3,10 +3,20 @@ import type { SlackClient } from './slack-client.ts';
 import type { SlackMessage } from '../types/index.ts';
 
 /**
+ * Slack's answer from messages.list when a workspace-level browser session
+ * belongs to a workspace that was migrated into an Enterprise Grid org (#597).
+ * conversations.history still accepts that session.
+ */
+const TEAM_IS_RESTRICTED = 'team_is_restricted';
+
+/**
  * Fetch a single message by channel ID and timestamp.
  *
  * Browser auth uses messages.list which resolves both top-level messages
- * and thread replies in a single call.
+ * and thread replies in a single call. When messages.list answers
+ * team_is_restricted, the lookup falls back to conversations.history; if that
+ * cannot resolve the message either (a thread reply), the original
+ * team_is_restricted error is rethrown so the caller can explain it.
  *
  * Standard auth can only resolve top-level messages via conversations.history.
  * Thread replies require the parent thread_ts for conversations.replies, which
@@ -19,12 +29,30 @@ export async function fetchMessage(
   timestamp: string,
 ): Promise<SlackMessage | undefined> {
   if (client.authType === 'browser') {
-    const response = await client.listMessages([{ channel: channelId, timestamps: [timestamp] }]);
+    let response;
+    try {
+      response = await client.listMessages([{ channel: channelId, timestamps: [timestamp] }]);
+    } catch (error) {
+      if ((error as { slackData?: { error?: unknown } })?.slackData?.error !== TEAM_IS_RESTRICTED) throw error;
+      const message = await fetchTopLevelMessage(client, channelId, timestamp);
+      if (message) return message;
+      throw error;
+    }
     const msgs = response.messages?.[channelId] || [];
     return msgs[0];
   }
 
   // Standard auth: can only resolve top-level messages.
+  return fetchTopLevelMessage(client, channelId, timestamp);
+}
+
+// conversations.history narrowed to exactly one timestamp: finds a top-level
+// message, never a thread reply.
+async function fetchTopLevelMessage(
+  client: SlackClient,
+  channelId: string,
+  timestamp: string,
+): Promise<SlackMessage | undefined> {
   const history = await client.getConversationHistory(channelId, {
     latest: timestamp,
     oldest: timestamp,

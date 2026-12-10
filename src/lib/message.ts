@@ -38,11 +38,6 @@ export async function fetchMessage(
   return fetchTopLevelMessage(client, channelId, timestamp);
 }
 
-/** Where `slackcli auth set-default` fixes a `team_is_restricted` refusal (#597). */
-export const TEAM_IS_RESTRICTED_HINT =
-  'This login is a workspace inside an Enterprise org. Log in to the org (see `slackcli auth list`) and run '
-  + '`slackcli auth set-default <org-id>`, or pass `--workspace <org-id>`.';
-
 // Standard auth, and the browser fallback: can only resolve top-level messages.
 async function fetchTopLevelMessage(
   client: SlackClient,

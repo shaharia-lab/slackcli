@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`messages send --broadcast --file` shows images in one broadcast thread reply**: repeat `--file` for PNG, JPEG, GIF or WebP images. SlackCLI polls the uploads together and retries the post once if Slack rejects the image blocks. A dry run shows planned image blocks with null file IDs. `--json` includes the message and thread timestamps, file IDs and the permalink when available. A failure after upload reports the known IDs of files that may remain in Slack (#548)
 
 ### Fixed
+- **`conversations get` and `messages edit` work with a workspace-level browser login after an Enterprise Grid migration**: when Slack's `messages.list` answers `team_is_restricted`, the message is looked up with `conversations.history` instead, so top-level messages (and replies also sent to the channel) resolve again. Any other thread reply still fails, now as `permission_denied` with a hint to log in to the org and run `slackcli auth set-default <org-id>` or pass `--workspace <org-id>`, in text and `--json` mode (#597)
 - **`messages edit` keeps the images of a `--broadcast --file` reply**: the edit reads the message first and, when it has image blocks, sends the new text as sections followed by those images instead of text alone, which made Slack drop them. A message without images still gets a plain text update; if the message cannot be read, a warning is printed and only the text is sent. `--dry-run` shows the planned blocks (#591)
 
 ## [0.20.0] - 2026-12-05

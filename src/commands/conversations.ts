@@ -8,7 +8,7 @@ import {
 } from '../lib/formatter.ts';
 import { applyFields, fieldsOption, FIELDS_DESCRIPTION, FIELDS_FLAG } from '../lib/json-fields.ts';
 import { CHANNEL_NAME_NOTE, describeCommand, USER_NAME_NOTE, type CommandHelp } from '../lib/help.ts';
-import { fetchMessage, TEAM_IS_RESTRICTED_HINT } from '../lib/message.ts';
+import { fetchMessage } from '../lib/message.ts';
 import { fetchUnread, filterByTypes, hasUnreadThreads, unreadSummaryLine } from '../lib/unread.ts';
 import {
   DEFAULT_MAX_CONVERSATIONS, DEFAULT_MESSAGE_LIMIT, fetchUnreadDetails, unreadMessageOptions, type UnreadDetails,
@@ -27,7 +27,7 @@ import {
 } from '../lib/slack-url-parser.ts';
 import { UNREAD_MESSAGES_AUTH_MESSAGE, type SlackClient } from '../lib/slack-client.ts';
 import type { SlackChannel, SlackMessage, SlackUser, UnreadChannel, UnreadThreads } from '../types/index.ts';
-import { failCommand, slackErrorOf } from '../lib/command-errors.ts';
+import { failCommand } from '../lib/command-errors.ts';
 import { buildPreview, DRY_RUN_DESCRIPTION, DRY_RUN_FLAG, emitDryRun } from '../lib/dry-run.ts';
 import { InvalidInputError, NotFoundError } from '../lib/cli-errors.ts';
 import { lazyClient, resolveIdentifier, resolveUserList, splitUserRefs } from '../lib/name-resolver.ts';
@@ -742,8 +742,7 @@ export function createConversationsCommand(): Command {
           writeText('\n' + formatConversationHistory(channelId, [msg], users));
         }
       } catch (err: any) {
-        const hint = slackErrorOf(err) === 'team_is_restricted' ? TEAM_IS_RESTRICTED_HINT : undefined;
-        failCommand(err, { json: options.json, spinner, context: 'Failed to fetch message', hint });
+        failCommand(err, { json: options.json, spinner, context: 'Failed to fetch message' });
       }
     });
 

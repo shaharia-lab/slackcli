@@ -72,6 +72,7 @@ describe('classifyError', () => {
     ['not_in_channel', 'permission_denied'],
     ['restricted_action', 'permission_denied'],
     ['enterprise_is_restricted', 'permission_denied'],
+    ['team_is_restricted', 'permission_denied'],
     ['ratelimited', 'rate_limited'],
     ['restricted_too_many', 'rate_limited'],
     ['invalid_ts', 'invalid_input'],
@@ -231,6 +232,20 @@ describe('renderJsonError', () => {
   });
 });
 
+describe('team_is_restricted (#597)', () => {
+  it('classifies it as permission_denied, keeping slack_error, with the org-login hint', () => {
+    const result = classifyError(slackError('team_is_restricted'));
+    expect(result.code).toBe('permission_denied');
+    expect(result.slack_error).toBe('team_is_restricted');
+    expect(result.hint).toContain('slackcli auth set-default <org-id>');
+    expect(result.hint).toContain('--workspace <org-id>');
+  });
+
+  it('adds no hint for a Slack code without a known fix', () => {
+    expect(classifyError(slackError('channel_not_found')).hint).toBeUndefined();
+  });
+});
+
 describe('failCommand', () => {
   let stdout: string;
   let stderr: string;
@@ -261,6 +276,20 @@ describe('failCommand', () => {
   function fakeSpinner() {
     return { fail: mock((_text?: string) => {}), stop: mock(() => {}) };
   }
+
+  it('shows the team_is_restricted hint in JSON mode ahead of the call site\'s (#597)', () => {
+    failCommand(slackError('team_is_restricted'), { json: true, hint: 'call-site hint' });
+    const { error } = JSON.parse(stderr);
+    expect(error.code).toBe('permission_denied');
+    expect(error.slack_error).toBe('team_is_restricted');
+    expect(error.hint).toContain('slackcli auth set-default <org-id>');
+  });
+
+  it('shows the team_is_restricted hint in text mode ahead of the call site\'s (#597)', () => {
+    failCommand(slackError('team_is_restricted'), { hint: 'call-site hint' });
+    expect(stderr + stdout).toContain('slackcli auth set-default <org-id>');
+    expect(stderr + stdout).not.toContain('call-site hint');
+  });
 
   it('in JSON mode stops the spinner silently and writes only the error object to stderr', () => {
     const spinner = fakeSpinner();

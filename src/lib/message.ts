@@ -1,4 +1,5 @@
 import { imageMessageSections, keptImageBlocks } from './broadcast-images.ts';
+import { slackErrorOf } from './command-errors.ts';
 import type { SlackClient } from './slack-client.ts';
 import type { SlackMessage } from '../types/index.ts';
 
@@ -19,12 +20,35 @@ export async function fetchMessage(
   timestamp: string,
 ): Promise<SlackMessage | undefined> {
   if (client.authType === 'browser') {
-    const response = await client.listMessages([{ channel: channelId, timestamps: [timestamp] }]);
-    const msgs = response.messages?.[channelId] || [];
-    return msgs[0];
+    try {
+      const response = await client.listMessages([{ channel: channelId, timestamps: [timestamp] }]);
+      const msgs = response.messages?.[channelId] || [];
+      return msgs[0];
+    } catch (err) {
+      // After an Enterprise Grid migration, messages.list refuses a workspace-level
+      // browser login while conversations.history still answers it (#597). Only
+      // top-level messages resolve that way; otherwise the original error stands.
+      if (slackErrorOf(err) !== 'team_is_restricted') throw err;
+      const message = await fetchTopLevelMessage(client, channelId, timestamp);
+      if (message) return message;
+      throw err;
+    }
   }
 
-  // Standard auth: can only resolve top-level messages.
+  return fetchTopLevelMessage(client, channelId, timestamp);
+}
+
+/** Where `slackcli auth set-default` fixes a `team_is_restricted` refusal (#597). */
+export const TEAM_IS_RESTRICTED_HINT =
+  'This login is a workspace inside an Enterprise org. Log in to the org (see `slackcli auth list`) and run '
+  + '`slackcli auth set-default <org-id>`, or pass `--workspace <org-id>`.';
+
+// Standard auth, and the browser fallback: can only resolve top-level messages.
+async function fetchTopLevelMessage(
+  client: SlackClient,
+  channelId: string,
+  timestamp: string,
+): Promise<SlackMessage | undefined> {
   const history = await client.getConversationHistory(channelId, {
     latest: timestamp,
     oldest: timestamp,

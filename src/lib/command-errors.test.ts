@@ -72,6 +72,7 @@ describe('classifyError', () => {
     ['not_in_channel', 'permission_denied'],
     ['restricted_action', 'permission_denied'],
     ['enterprise_is_restricted', 'permission_denied'],
+    ['team_is_restricted', 'permission_denied'],
     ['ratelimited', 'rate_limited'],
     ['restricted_too_many', 'rate_limited'],
     ['invalid_ts', 'invalid_input'],

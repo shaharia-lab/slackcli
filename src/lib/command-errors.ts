@@ -57,6 +57,8 @@ const SLACK_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
   no_permission: 'permission_denied',
   permission_denied: 'permission_denied',
   enterprise_is_restricted: 'permission_denied',
+  // messages.list refusing a workspace-level browser login after an Enterprise Grid migration (#597).
+  team_is_restricted: 'permission_denied',
   team_access_not_granted: 'permission_denied',
   ekm_access_denied: 'permission_denied',
   // canvases.*: canvases turned off for the team, or a free-team limit.
@@ -108,7 +110,7 @@ const SLACK_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
 const RETRYABLE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['rate_limited', 'network']);
 
 // Slack's code for a failed call, as both transports attach it (`slackData`).
-function slackErrorOf(err: unknown): string | undefined {
+export function slackErrorOf(err: unknown): string | undefined {
   const code = (err as { slackData?: { error?: unknown } } | null | undefined)?.slackData?.error;
   return typeof code === 'string' && code ? code : undefined;
 }

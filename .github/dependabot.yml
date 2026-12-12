@@ -1,59 +1,137 @@
+# Dependabot: patch-only version updates with cooldown, one grouped PR per ecosystem,
+# on the 1st and 15th of each month. Security updates ignore the schedule and patch-only
+# rule and are grouped separately.
 version: 2
 updates:
   # Keep GitHub Actions pinned-by-SHA references up to date. Dependabot
   # rewrites the SHA and the trailing `# vX.Y.Z` version comment together.
   # No auto-merge: every bump is reviewed before it lands (supply-chain guard).
-  # Twice a month, all bumps in one PR: Dependabot has no biweekly interval.
-  - package-ecosystem: github-actions
-    directory: /
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
-      interval: cron
+      interval: "cron"
       cronjob: "0 6 1,15 * *"
-    open-pull-requests-limit: 5
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 21
+    open-pull-requests-limit: 2
     commit-message:
-      prefix: ci
-      include: scope
+      prefix: "ci"
+      include: "scope"
     labels:
-      - dependencies
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      github-actions:
-        patterns:
-          - "*"
+      github-actions-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      bun-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      bun-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   # Keep the hash-locked pre-commit version (.github/requirements/) current.
   # Dependabot regenerates the hashes in pre-commit.txt along with the bump,
   # so the pin never rots silently.
-  - package-ecosystem: pip
-    directory: /.github/requirements
+  - package-ecosystem: "pip"
+    directory: "/.github/requirements"
     schedule:
-      interval: cron
+      interval: "cron"
       cronjob: "0 6 1,15 * *"
-    open-pull-requests-limit: 5
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2
     commit-message:
-      prefix: ci
-      include: scope
+      prefix: "ci"
+      include: "scope"
     labels:
-      - dependencies
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      pip:
-        patterns:
-          - "*"
+      pip-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      pre-commit-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      pre-commit-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   # The website is not version-tracked (limit 0); this entry only exists so
   # its security updates arrive as one grouped PR instead of one per package.
-  - package-ecosystem: npm
-    directory: /web
+  - package-ecosystem: "npm"
+    directory: "/web"
     schedule:
-      interval: cron
+      interval: "cron"
       cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 0
     commit-message:
-      prefix: ci
-      include: scope
+      prefix: "ci"
+      include: "scope"
     labels:
-      - dependencies
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      web-security:
+      npm-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
         applies-to: security-updates
-        patterns:
-          - "*"
+        patterns: ["*"]

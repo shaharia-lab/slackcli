@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-12
+
 ### Added
 - **`messages send --broadcast --file` shows images in one broadcast thread reply**: repeat `--file` for PNG, JPEG, GIF or WebP images. SlackCLI polls the uploads together and retries the post once if Slack rejects the image blocks. A dry run shows planned image blocks with null file IDs. `--json` includes the message and thread timestamps, file IDs and the permalink when available. A failure after upload reports the known IDs of files that may remain in Slack (#548)
 

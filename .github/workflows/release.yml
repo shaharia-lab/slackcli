@@ -208,6 +208,9 @@ jobs:
     name: Update Homebrew Formula
     needs: release
     runs-on: ubuntu-latest
+    # Holds the Homebrew publisher App's credentials. It admits v* tags only, so
+    # no other branch's workflow can read them.
+    environment: publish
     # No write access to THIS repo is needed; the cross-repo write to
     # homebrew-tap is authorized solely by the token in GH_TOKEN below.
     permissions:
@@ -224,6 +227,7 @@ jobs:
           private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
           owner: shaharia-lab
           repositories: homebrew-tap
+          permission-contents: write
 
       - name: Update Homebrew formulas
         env:

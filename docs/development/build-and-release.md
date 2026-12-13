@@ -207,7 +207,9 @@ skill that drives the whole sequence. By hand it is:
    `sha256sum`, and publishes a GitHub Release with generated notes. It also
    exposes the four Unix binaries' checksums from that file as job outputs.
 4. **`update-homebrew`** — mints a short-lived token from a GitHub App scoped to
-   `shaharia-lab/homebrew-tap` only, and updates the formula there. The formula
+   `shaharia-lab/homebrew-tap` only, and updates the formula there. The App's
+   credentials are secrets of the `publish` environment, which admits `v*` tags
+   only, so no other branch's workflow can read them. The formula
    `sha256` values come from the `release` job's `checksums.txt` (nothing is
    re-downloaded), and the job fails before writing to the tap if any of them
    is missing or is not a 64-character hex SHA256.

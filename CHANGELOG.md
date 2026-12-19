@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-19
+
+### Security
+- **Diagnostic log redaction and rotation pick up upstream LogTape fixes**: the bundled `@logtape/logtape`, `@logtape/file` and `@logtape/redaction` move from 2.3.6 to 2.3.14. This includes the fix for sensitive data inside `Error`, `Map` and `Set` values slipping past redaction ([GHSA-f9j8-mv7v-85gr](https://github.com/dahlia/logtape/security/advisories/GHSA-f9j8-mv7v-85gr)), and fixes for the rotating log file sink SlackCLI writes its diagnostic log with, which could stop writing after a failed rotation (#605)
+
 ## [0.21.0] - 2026-12-12
 
 ### Added

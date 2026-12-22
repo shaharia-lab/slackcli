@@ -467,9 +467,12 @@ done
 
 ## Notes for unattended use
 
-- **Token freshness.** Browser tokens die with the browser session. Refresh them
-  non-interactively with `slackcli auth login-auto --headless`, which works once
-  the profile has been signed in once.
+- **Token freshness.** Browser tokens die with the browser session. For a
+  profile made by `login-auto`, SlackCLI renews a refused session itself and
+  repeats the request once (see [authentication](authentication.md#2-automatic-browser-login-easiest));
+  `SLACKCLI_AUTO_REFRESH=0` turns that off. `auth_failed` then means the renewal
+  was off or failed. Refresh by hand with `slackcli auth login-auto --headless`,
+  which works once the profile has been signed in once.
 - **Names or IDs.** Channel and user arguments accept `#channel`, `@handle` or
   an email address as well as IDs ([details](links-and-timestamps.md#channel-names-and-user-handles)).
   A name costs a paged `conversations.list` / `users.list` lookup on every run;

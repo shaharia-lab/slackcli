@@ -23,6 +23,7 @@ import type {
   SlackAuthTestResponse,
 } from '../types/index.ts';
 import { extractSlackWorkspaceName } from './curl-parser.ts';
+import { createSessionRefresher, type SessionRefresher } from './session-refresh.ts';
 import { sanitizeUserAgent } from './user-agent.ts';
 import {
   captureSlackTokens,
@@ -555,13 +556,38 @@ export async function workspaceFromEnvToken(
   return { config, authTest };
 }
 
+// How long one automatic headless capture may take; a normal one needs a few seconds.
+const AUTO_REFRESH_CAPTURE_TIMEOUT_MS = 60_000;
+
+/**
+ * The refresher stored browser profiles use (#611): the same headless capture as
+ * `login-auto --headless`, limited to the refused workspace. The one-line notice
+ * goes to stderr, and only on a terminal, so `--json` and pipes stay clean.
+ */
+export function storedProfileRefresher(): SessionRefresher {
+  return createSessionRefresher({
+    lookup: (key) => getWorkspaceEntry(key),
+    capture: async (workspaceUrl) => {
+      const result = await authenticateAuto({
+        headless: true,
+        workspaceUrl,
+        timeoutMs: AUTO_REFRESH_CAPTURE_TIMEOUT_MS,
+      });
+      return result.saved.length > 0;
+    },
+    notify: (line) => {
+      if (process.stderr.isTTY) process.stderr.write(`${line}\n`);
+    },
+  });
+}
+
 // Get authenticated client for workspace
 export async function getAuthenticatedClient(workspaceIdentifier?: string): Promise<SlackClient> {
   const selection = effectiveSelection(workspaceIdentifier, process.env);
   if (selection.source === 'env_token') {
     return new SlackClient((await workspaceFromEnvToken(selection.envToken)).config);
   }
-  return new SlackClient(await selectWorkspace(selection));
+  return new SlackClient(await selectWorkspace(selection), { refreshSession: storedProfileRefresher() });
 }
 
 // `@slack/web-api` retries a dead connection for about thirty minutes by

@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Automatic browser session refresh on 401/403**: when a command using a browser profile fails because Slack refused the session (HTTP 401/403), SlackCLI runs `auth login-auto --headless` to capture fresh credentials for that workspace, saves them, and retries the original request once. If the headless capture fails (the profile's session has truly expired), the command fails as before with `auth_failed` and the hint to run `login-auto` without `--headless`.
+- **A refused browser session is renewed and the command retried once**: when Slack answers a browser-profile request with HTTP 401 or 403, SlackCLI runs the same headless capture as `auth login-auto --headless` for that workspace, saves the fresh credentials and repeats the request once, so an expired `dbd` cookie no longer fails the command. It applies only to profiles `login-auto` created, with the browser profile directory present; `parse-curl`, `login-browser` and app-token profiles fail as before, as does a profile whose own Slack session has really expired (`auth_failed`, with the `login-auto` hint). Parallel commands share one browser launch through a lock file next to the profile. A one-line notice goes to stderr on a terminal. Set `SLACKCLI_AUTO_REFRESH=0` to turn it off (#611)
 
 ## [0.21.1] - 2026-12-19
 

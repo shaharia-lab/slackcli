@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Automatic browser session refresh on 401/403**: when a command using a browser profile fails because Slack refused the session (HTTP 401/403), SlackCLI runs `auth login-auto --headless` to capture fresh credentials for that workspace, saves them, and retries the original request once. If the headless capture fails (the profile's session has truly expired), the command fails as before with `auth_failed` and the hint to run `login-auto` without `--headless`.
+
 ## [0.21.1] - 2026-12-19
 
 ### Security

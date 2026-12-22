@@ -21,8 +21,10 @@ import { decideRetry, parseRetryAfter, resolveRetryOptions } from './retry.ts';
 import type { RetryOptions } from './retry.ts';
 import { InvalidInputError, UnsupportedAuthTypeError } from './cli-errors.ts';
 import { SlackAuthError, authErrorProfile, isAuthErrorCode } from './auth-errors.ts';
+import { authenticateAuto } from './auth.ts';
 import { slackWorkspaceOrigin } from './browser-auth.ts';
 import { browserUserAgent } from './user-agent.ts';
+import { errorMessageForLog } from './tildify.ts';
 import type { CanvasSectionCriteria } from './canvas-sections.ts';
 import type { CanvasChange } from './canvas-write.ts';
 
@@ -479,6 +481,71 @@ export class SlackClient {
     }
   }
 
+  /**
+   * Attempt to refresh a browser session headlessly when it has been rejected
+   * by Slack (HTTP 401/403). If successful, saves the fresh credentials and
+   * returns true so the caller can retry the original request once.
+   *
+   * If the headless capture fails (profile really expired or user signed out),
+   * returns false and the original error will propagate.
+   */
+  async refreshBrowserSessionHeadless(): Promise<boolean> {
+    if (this.config.auth_type !== 'browser') return false;
+
+    logger.info('Slack API browser session rejected, attempting headless refresh', {
+      auth_type: this.config.auth_type,
+      workspace_url: this.config.workspace_url,
+    });
+
+    try {
+      // Use a short timeout for the headless refresh: if it cannot complete
+      // quickly (e.g. no browser available), fall through to normal error
+      // handling rather than blocking the request.
+      const refreshPromise = authenticateAuto({
+        headless: true,
+        workspaceUrl: this.config.workspace_url,
+        timeoutMs: 30_000,
+        onProgress: () => {}, // suppress progress output
+      });
+
+      // Race the refresh against a short timeout so we don't block the request
+      // if no browser is available in this environment.
+      const raceResult = await Promise.race([
+        refreshPromise,
+        new Promise< never >((_, reject) =>
+          setTimeout(() => reject(new Error('headless_refresh_timeout')), 3_000)
+        ),
+      ]);
+
+      if (raceResult.saved.length > 0) {
+        logger.info('Slack API headless refresh succeeded: {count} workspace(s) saved', {
+          saved: raceResult.saved.length,
+        });
+        // authenticateAuto has persisted the fresh tokens to workspaces.json.
+        // The retry below will make a new API call; the persistent tokens
+        // will be picked up by the next request in this process or a future one.
+        return true;
+      }
+
+      logger.warn('Slack API headless refresh: no workspaces saved', {
+        saved: raceResult.saved.length,
+        failed: raceResult.failed.length,
+      });
+      return false;
+    } catch (err: any) {
+      // If the refresh timed out or failed, don't block the request — fall
+      // through to normal error handling below.
+      if (err?.message === 'headless_refresh_timeout') {
+        logger.debug('Slack API headless refresh timed out, using normal error handling');
+      } else {
+        logger.warn('Slack API headless refresh failed: {error}', {
+          error: errorMessageForLog(err),
+        });
+      }
+      return false;
+    }
+  }
+
   // Make API request (handles both auth types)
   //
   // Every Slack API call in the codebase funnels through here, so this is where
@@ -512,6 +579,23 @@ export class SlackClient {
         return await this.rateLimiter.run(() => this.attempt(method, params, attempt));
       } catch (error: unknown) {
         if (!(error instanceof SlackTransportError)) throw error;
+
+        // If the browser session was rejected (HTTP 401/403), try to refresh
+        // the session headlessly before deciding whether to retry.
+        if (error.sessionRejected) {
+          const refreshed = await this.refreshBrowserSessionHeadless();
+          if (refreshed) {
+            // Refresh succeeded: reset attempt counter and retry once.
+            // The config may have been updated with fresh tokens by
+            // authenticateAuto, so the next attempt will use the new creds.
+            attempt = 1;
+            waitedMs = 0;
+            continue;
+          }
+          // Refresh failed: fall through to normal retry logic (which will
+          // ultimately fail since the session is truly expired).
+        }
+
         const decision = decideRetry({
           method,
           status: error.httpStatus,

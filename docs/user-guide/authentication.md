@@ -80,6 +80,7 @@ you opened.
 |---|---|
 | `SLACKCLI_BROWSER` | Path to a browser, if yours is not auto-detected |
 | `SLACKCLI_BROWSER_PROFILE` | Override the profile directory |
+| `SLACKCLI_AUTO_REFRESH` | `0` turns off [automatic renewal](#2-automatic-browser-login-easiest) of a refused session |
 
 **Requirements:** Chrome, Edge, Chromium, or Brave installed. Nothing is
 downloaded and no extra dependency is installed — SlackCLI drives the browser
@@ -126,6 +127,26 @@ old tokens. If Slack refuses every captured token, `login-auto` keeps the window
 open, says the saved session has expired, and waits for you to sign in again
 within the same `--timeout`. With `--headless` there is no window to sign in to,
 so the run fails instead; re-run without `--headless`.
+
+**Automatic renewal.** Slack can refuse a saved browser session within an hour
+(the `dbd` cookie is short-lived), which shows as HTTP `401` or `403`. When that
+happens to a profile created by `login-auto`, SlackCLI runs the same capture as
+`login-auto --headless` for that workspace, saves the fresh credentials and
+repeats the failed request once. It takes a few seconds and needs no
+interaction; on a terminal, one line on stderr says it is happening. Writes are
+safe to repeat this way, since Slack refuses the session before acting on the
+request.
+
+- It only applies when the `login-auto` browser profile directory exists.
+  Profiles from `parse-curl`, `login-browser` or an app token have nothing to
+  renew from and fail as before.
+- If the profile's own Slack session has expired or was signed out, the capture
+  fails and the command ends with `auth_failed` and the hint to run
+  `login-auto` without `--headless`.
+- Commands running at the same time share one browser launch: the others wait
+  on a lock file beside the profile directory and reuse the new credentials.
+- Set `SLACKCLI_AUTO_REFRESH=0` (or `false`, `off`, `no`) to turn it off, for
+  example where SlackCLI must never start a browser. The renewal is logged.
 
 ## 3. Parse a cURL command
 

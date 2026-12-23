@@ -23,6 +23,7 @@ import { InvalidInputError, UnsupportedAuthTypeError } from './cli-errors.ts';
 import { SlackAuthError, authErrorProfile, isAuthErrorCode } from './auth-errors.ts';
 import { slackWorkspaceOrigin } from './browser-auth.ts';
 import { browserUserAgent } from './user-agent.ts';
+import type { SessionRefresher } from './session-refresh.ts';
 import type { CanvasSectionCriteria } from './canvas-sections.ts';
 import type { CanvasChange } from './canvas-write.ts';
 
@@ -46,6 +47,11 @@ export interface SlackClientOptions {
    * through.
    */
   sdkRetries?: number;
+  /**
+   * Renews a browser session Slack refused (HTTP 401/403). When it returns
+   * credentials, the failed call is repeated once with them.
+   */
+  refreshSession?: SessionRefresher;
 }
 
 /**
@@ -449,7 +455,8 @@ function browserOriginOf(config: BrowserAuthConfig): string {
 }
 
 export class SlackClient {
-  private readonly config: WorkspaceConfig;
+  private config: WorkspaceConfig;
+  private readonly refreshSession?: SessionRefresher;
   private readonly webClient?: WebClient;
   private readonly rateLimiter: RateLimiter;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -464,6 +471,7 @@ export class SlackClient {
     if (config.auth_type === 'browser') {
       this.browserOrigin = browserOriginOf(config);
     }
+    this.refreshSession = config.auth_type === 'browser' ? options.refreshSession : undefined;
     this.rateLimiter = options.rateLimiter ?? slackRateLimiter;
     this.sleep = options.sleep ?? defaultSleep;
     this.retryOptions = resolveRetryOptions(options.retry);
@@ -507,11 +515,23 @@ export class SlackClient {
 
     let waitedMs = 0;
     let attempt = 1;
+    let refreshed = false;
     while (true) {
       try {
         return await this.rateLimiter.run(() => this.attempt(method, params, attempt));
       } catch (error: unknown) {
         if (!(error instanceof SlackTransportError)) throw error;
+        // Slack refused the session before acting on the call, so repeating it
+        // once with fresh credentials cannot apply a write twice. Outside the
+        // limiter and the backoff budget, like a retry wait.
+        if (error.sessionRejected && !refreshed && this.refreshSession && this.config.auth_type === 'browser') {
+          refreshed = true;
+          const fresh = await this.refreshSession(this.config);
+          if (fresh) {
+            this.config = fresh;
+            continue;
+          }
+        }
         const decision = decideRetry({
           method,
           status: error.httpStatus,

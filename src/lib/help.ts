@@ -211,6 +211,7 @@ export function renderRootFooter(width = HELP_WIDTH): string {
     env('SLACKCLI_LOG_DIR', 'Directory for the diagnostic log (see "slackcli logs path")'),
     env('SLACKCLI_BROWSER', 'Browser executable for "auth login-auto"'),
     env('SLACKCLI_BROWSER_PROFILE', 'Browser profile directory for "auth login-auto"'),
+    env('SLACKCLI_AUTO_REFRESH', 'Set to 0 to stop renewing a refused browser session'),
     env('SLACKCLI_NO_UPDATE_NOTIFIER', 'Set to 1 to turn off the update notice (also off when CI is set)'),
     '',
     'Output:',

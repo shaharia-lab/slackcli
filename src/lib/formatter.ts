@@ -7,6 +7,7 @@ import type {
   DryRunPreview, DryRunTarget,
 } from '../types/index.ts';
 import { isUsergroupEnabled } from './usergroups.ts';
+import { extractMessageText } from './drafts.ts';
 import { extractTables, formatTableRows } from './table-blocks.ts';
 import { extractAttachments } from './legacy-attachments.ts';
 
@@ -331,8 +332,9 @@ export function formatMessage(
 
   // Message text; an empty one is skipped when attachments carry the content
   const attachments = extractAttachments(msg);
-  if (msg.text || attachments.length === 0) {
-    msg.text.split('\n').forEach(line => {
+  const body = extractMessageText(msg.blocks) || msg.text;
+  if (body || attachments.length === 0) {
+    body.split('\n').forEach(line => {
       output += `${indentStr}  ${line}\n`;
     });
   }

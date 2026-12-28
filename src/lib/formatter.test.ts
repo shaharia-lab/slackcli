@@ -512,6 +512,81 @@ describe('formatMessage file display', () => {
   });
 });
 
+describe('formatMessage rich text display (#617)', () => {
+  const section = (text: string) => ({ type: 'rich_text_section', elements: [{ type: 'text', text }] });
+  const code = (text: string) => ({ type: 'rich_text_preformatted', elements: [{ type: 'text', text }] });
+  const msg: SlackMessage = {
+    type: 'message', ts: '1700000000.000001', text: 'Try both examples.',
+    blocks: [{
+      type: 'rich_text',
+      elements: [section('Try both examples.\n'), code('echo one'), section('\nThen try:\n'), code('echo two')],
+    }],
+  };
+
+  it('prints both fenced snippets and the intervening prose once without mutating the JSON', () => {
+    const before = JSON.stringify(msg);
+    const output = formatMessage(msg, new Map());
+    expect(output).toContain('  Try both examples.\n  ```\n  echo one\n  ```\n  Then try:\n  ```\n  echo two\n  ```\n');
+    expect(output.match(/Try both examples/g)).toHaveLength(1);
+    expect(JSON.stringify(msg)).toBe(before);
+    const typed = { ...msg, text: 'Try both examples.\n```echo one```\nThen try:\n```echo two```' };
+    expect(formatMessage(typed, new Map())).toBe(output);
+  });
+
+  it('keeps fences on separate lines, preserves indentation and skips other block types', () => {
+    const blocks = [
+      { type: 'rich_text', elements: [section('Start'), code('  a\nb\n'), code('c'), section('End')] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: 'Context' }] },
+      { type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'user', user_id: 'U1' }] }] },
+    ];
+    const output = formatMessage({ ...msg, blocks }, new Map());
+    expect(output).toContain('  Start\n  ```\n    a\n  b\n  ```\n  ```\n  c\n  ```\n  End\n  <@U1>\n');
+    expect(output).not.toContain(msg.text);
+  });
+
+  it('keeps link targets and separates lists, quotes and surrounding prose', () => {
+    const blocks = [{ type: 'rich_text', elements: [
+      { type: 'rich_text_section', elements: [
+        { type: 'text', text: 'See ' },
+        { type: 'link', url: 'https://example.com/docs', text: 'the docs' },
+        { type: 'text', text: ' and ' },
+        { type: 'text', text: 'bold', style: { bold: true } },
+      ] },
+      { type: 'rich_text_list', style: 'bullet', elements: [section('one'), section('two')] },
+      { type: 'rich_text_quote', elements: [{ type: 'text', text: 'quoted\nagain' }] },
+      section('End'),
+    ] }];
+    expect(formatMessage({ ...msg, blocks }, new Map())).toContain(
+      '  See <https://example.com/docs|the docs> and *bold*\n  • one\n  • two\n  > quoted\n  > again\n  End\n',
+    );
+  });
+
+  it('numbers ordered items and keeps links within them', () => {
+    const item = { type: 'rich_text_section', elements: [{ type: 'link', url: 'https://example.com' }] };
+    const blocks = [{ type: 'rich_text', elements: [
+      { type: 'rich_text_list', style: 'ordered', elements: [section('first'), item] },
+      code('echo done'),
+    ] }];
+    expect(formatMessage({ ...msg, blocks }, new Map())).toContain(
+      '  1. first\n  2. <https://example.com>\n  ```\n  echo done\n  ```\n',
+    );
+  });
+
+  it('keeps styled text literal inside preformatted blocks', () => {
+    const elements = [{ type: 'text', text: 'example', style: { italic: true, strike: true } }];
+    const blocks = [{ type: 'rich_text', elements: [
+      { type: 'rich_text_section', elements },
+      { type: 'rich_text_preformatted', elements },
+    ] }];
+    expect(formatMessage({ ...msg, blocks }, new Map())).toContain('  ~_example_~\n  ```\n  example\n  ```\n');
+  });
+
+  it('keeps the fallback when there is no readable rich text', () => {
+    const blocks = [{ type: 'section', text: 'other' }, { type: 'rich_text', elements: [] }];
+    expect(formatMessage({ ...msg, blocks }, new Map())).toContain(msg.text);
+  });
+});
+
 describe('formatMessage table display', () => {
   const users = new Map<string, SlackUser>([
     ['U1', { id: 'U1', name: 'alice', real_name: 'Alice' }],

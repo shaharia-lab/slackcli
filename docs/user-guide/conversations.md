@@ -74,6 +74,10 @@ slackcli conversations read C1234567890 --oldest="$CURSOR" --exclude-self --json
 Channel history comes back newest-first from Slack and is reversed so you read
 top to bottom. Thread replies are already chronological. `--json` also includes
 reactions, blocks, attachments, file metadata, and a resolved `users` array.
+Plain output uses the message's rich text blocks when available. It shows
+link destinations, list markers, quoted lines and fenced code. It falls back to
+`text` when there is no readable rich text.
+In `--json`, Slack's original `text` can be a short notification summary.
 A table in a message (a Slack `table` block, sent in `blocks` or
 `attachments` rather than in the message text) prints as aligned rows under
 the message text. A legacy attachment, the usual shape of bot notifications

@@ -43,19 +43,27 @@ const LEAF_RENDERERS: Record<string, (element: Record<string, unknown>) => strin
   date: (element) => stringField(element, 'fallback'),
 };
 
-function richTextValue(value: unknown): string {
-  if (Array.isArray(value)) return value.map(richTextValue).join('');
+function richTextValue(value: unknown, mode: 'plain' | 'message' = 'plain'): string {
+  const render = (child: unknown) => richTextValue(child, mode);
+  if (Array.isArray(value)) return value.map(render).join('');
 
   const element = asRecord(value);
   if (!element) return '';
 
   const type = stringField(element, 'type') ?? '';
   const leaf = Object.hasOwn(LEAF_RENDERERS, type) ? LEAF_RENDERERS[type](element) : undefined;
-  if (leaf !== undefined) return leaf;
+  if (leaf !== undefined) return mode === 'message' ? messageTextRun(element, leaf) : leaf;
 
   const children = Array.isArray(element.elements) ? element.elements : [];
-  const separator = type === 'rich_text_list' ? '\n' : '';
-  if (children.length > 0) return children.map(richTextValue).join(separator);
+  if (children.length > 0) {
+    if (mode === 'message' && type === 'rich_text_preformatted') {
+      const code = richTextValue(children);
+      return code ? fencedCode(code) : '';
+    }
+    const parts = children.map(render);
+    if (mode === 'message') return messagePart(element, parts);
+    return parts.join(type === 'rich_text_list' ? '\n' : '');
+  }
 
   // Preserve text from an unfamiliar element type rather than silently
   // dropping it if Slack extends the undocumented response shape.
@@ -63,7 +71,60 @@ function richTextValue(value: unknown): string {
 }
 
 export function extractDraftText(blocks: Array<Record<string, unknown>> = []): string {
-  return blocks.map(richTextValue).filter(Boolean).join('\n');
+  return blocks.map(block => richTextValue(block)).filter(Boolean).join('\n');
+}
+
+function fencedCode(text: string): string {
+  return '```\n' + text + (text.endsWith('\n') ? '' : '\n') + '```';
+}
+
+// Keep message formatting separate from plain draft previews and table cells.
+function messageTextRun(element: Record<string, unknown>, text: string): string {
+  const url = stringField(element, 'url');
+  if (element.type === 'link' && url) {
+    text = text && text !== url ? `<${url}|${text}>` : `<${url}>`;
+  }
+  const style = asRecord(element.style);
+  if (!text || !style) return text;
+  if (style.code) return '`' + text + '`';
+  if (style.bold) text = `*${text}*`;
+  if (style.italic) text = `_${text}_`;
+  if (style.strike) text = `~${text}~`;
+  return text;
+}
+
+function messagePart(element: Record<string, unknown>, parts: string[]): string {
+  if (element.type === 'rich_text_list') {
+    const offset = typeof element.offset === 'number' ? element.offset : 0;
+    return parts.map((item, i) => {
+      const marker = element.style === 'ordered' ? `${offset + i + 1}. ` : '• ';
+      return item ? marker + item : '';
+    }).filter(Boolean).join('\n');
+  }
+  const text = parts.join('');
+  if (!text) return '';
+  if (element.type === 'rich_text_quote') return text.replace(/^/gm, '> ');
+  return text;
+}
+
+function messageBlockText(block: Record<string, unknown>): string {
+  if (block?.type !== 'rich_text' || !Array.isArray(block.elements)) return '';
+
+  let body = '';
+  let afterBlock = false;
+  for (const child of block.elements) {
+    const part = richTextValue(child, 'message');
+    if (!part) continue;
+    const standalone = asRecord(child)?.type !== 'rich_text_section';
+    if ((afterBlock || standalone) && body && !body.endsWith('\n') && !part.startsWith('\n')) body += '\n';
+    body += part;
+    afterBlock = standalone;
+  }
+  return body;
+}
+
+export function extractMessageText(blocks: Array<Record<string, unknown>> = []): string {
+  return blocks.map(messageBlockText).filter(Boolean).join('\n');
 }
 
 export function projectDraft(draft: SlackDraft): DraftSummary {

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `conversations read` and `conversations get` now show rich text and fenced code even when the notification text contains only a summary (#617)
+
 ## [0.21.1] - 2026-12-19
 
 ### Security

@@ -66,6 +66,32 @@ export function extractDraftText(blocks: Array<Record<string, unknown>> = []): s
   return blocks.map(richTextValue).filter(Boolean).join('\n');
 }
 
+function fencedCode(text: string): string {
+  return '```\n' + text + (text.endsWith('\n') ? '' : '\n') + '```';
+}
+
+// Only conversation output needs fences. Draft previews and table cells keep plain text.
+function messageBlockText(block: Record<string, unknown>): string {
+  if (block?.type !== 'rich_text' || !Array.isArray(block.elements)) return '';
+
+  let body = '';
+  let afterCode = false;
+  for (const child of block.elements) {
+    const text = richTextValue(child);
+    if (!text) continue;
+    const code = asRecord(child)?.type === 'rich_text_preformatted';
+    const part = code ? fencedCode(text) : text;
+    if ((afterCode || code) && body && !body.endsWith('\n') && !part.startsWith('\n')) body += '\n';
+    body += part;
+    afterCode = code;
+  }
+  return body;
+}
+
+export function extractMessageText(blocks: Array<Record<string, unknown>> = []): string {
+  return blocks.map(messageBlockText).filter(Boolean).join('\n');
+}
+
 export function projectDraft(draft: SlackDraft): DraftSummary {
   if (!draft.id) {
     throw new Error('Slack returned a draft without an id');

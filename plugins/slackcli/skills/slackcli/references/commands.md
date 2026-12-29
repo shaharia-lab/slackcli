@@ -6,7 +6,8 @@ Condensed from https://github.com/shaharia-lab/slackcli/tree/main/docs/user-guid
 ## Everywhere
 
 - `--json`: every read command, plus `messages send|edit|delete|draft|schedule|delete-scheduled`,
-  `canvas create|edit`, `saved add|update|complete|reopen|remove` and `usergroups` writes. JSON on stdout; spinners, warnings, errors on stderr. A failure with
+  `canvas create|edit`, `saved add|update|complete|reopen|remove`, `users set-status|clear-status`
+  and `usergroups` writes. JSON on stdout; spinners, warnings, errors on stderr. A failure with
   `--json` exits 1 and ends stderr with one line
   `{"error":{"code","message","hint"?,"retryable","slack_error"?}}`: branch on
   `code`, never on message text.
@@ -26,7 +27,7 @@ Condensed from https://github.com/shaharia-lab/slackcli/tree/main/docs/user-guid
   (`get` and `mark-read` use the linked message's own timestamp).
 - `--dry-run` on every Slack write (`messages send|edit|delete|react|unreact|draft|send-draft|delete-draft|schedule|delete-scheduled`,
   `conversations members add|remove`, `join`, `leave`, `mark-read`, `canvas create|edit`,
-  `saved add|update|complete|reopen|remove`, every `usergroups` write):
+  `saved add|update|complete|reopen|remove`, `users set-status|clear-status`, every `usergroups` write):
   resolves and validates, writes nothing, never prompts or needs `--yes`, exits 0.
   With `--json`: `{dry_run: true, action, workspace: {name,id,profile}, target: {kind,id?,name?,ts?,thread_ts?}, payload}`.
 - Exit `0` success (empty result is success), `1` failure.
@@ -150,6 +151,21 @@ Writes refuse without `--yes` when stdin is not a TTY (always, for an agent).
 `add`/`remove` read-modify-write the full member list; a group cannot be emptied,
 disable it instead. Enterprise Grid writes need `--team=T…`.
 
+## users
+
+```
+users info <U…|@handle|email> [--resolve-fields] [--json]
+users list [--status=all|active|deactivated] [--limit=200] [--resolve-fields] [--json]   # --status is account state
+users set-status --text=T --emoji=:name: [--yes] [--dry-run] [--json]   # your own profile status
+users clear-status [--yes] [--dry-run] [--json]
+```
+
+`set-status` needs both flags; an empty string clears that field. Text is at most 100
+characters. The status never expires. Both writes need a user token (`xoxp`) or a browser
+session; a bot token (`xoxb`) → `unsupported_auth_type` before any call. They refuse without
+`--yes` when stdin is not a TTY. JSON: `{status_text, status_emoji, status_expiration: 0}`.
+Read a status with `users info <U…> --json` (`profile.status_text`, `profile.status_emoji`).
+
 ## saved, canvas, files, emoji, update, logs
 
 ```
@@ -195,7 +211,7 @@ slackcli canvas read F123 --json | jq -r .markdown > canvas.md
 | `auth_failed` | `No workspace configured`; `invalid_auth` `not_authed` `token_revoked`; browser session refused with HTTP 401/403 (expired); sign-in page on canvas read | No workspace: authenticate (phase 2). Browser: `auth login-auto --headless`; standard: re-login. `hint` has the command |
 | `not_found` | `Workspace not found`, `channel_not_found`, unknown user group | `auth list` / fix the ID |
 | `invalid_input` | `matches multiple profiles`, bad flag value or link | `auth list` and pass the profile key / fix the input |
-| `unsupported_auth_type` | `not_allowed_token_type` on search; drafts on an app token; scheduling on a browser profile | Needs `xoxp` or browser auth; scheduling needs an app-token profile |
+| `unsupported_auth_type` | `not_allowed_token_type` on search; drafts on an app token; scheduling on a browser profile; `users set-status` / `clear-status` on a bot token | Needs `xoxp` or browser auth; scheduling needs an app-token profile |
 | `permission_denied` | `not_in_channel`, `missing_scope` | Join the channel or add the scope |
 | `confirmation_required` | a write without `--yes` | Confirm with user, add `--yes` |
 | `rate_limited` / `network` | throttled / Slack unreachable | Wait and retry |

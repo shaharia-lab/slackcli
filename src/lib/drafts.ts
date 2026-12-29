@@ -44,8 +44,7 @@ const LEAF_RENDERERS: Record<string, (element: Record<string, unknown>) => strin
 };
 
 function richTextValue(value: unknown, mode: 'plain' | 'message' = 'plain'): string {
-  const render = (child: unknown) => richTextValue(child, mode);
-  if (Array.isArray(value)) return value.map(render).join('');
+  if (Array.isArray(value)) return value.map((child) => richTextValue(child, mode)).join('');
 
   const element = asRecord(value);
   if (!element) return '';
@@ -55,19 +54,28 @@ function richTextValue(value: unknown, mode: 'plain' | 'message' = 'plain'): str
   if (leaf !== undefined) return mode === 'message' ? messageTextRun(element, leaf) : leaf;
 
   const children = Array.isArray(element.elements) ? element.elements : [];
-  if (children.length > 0) {
-    if (mode === 'message' && type === 'rich_text_preformatted') {
-      const code = richTextValue(children);
-      return code ? fencedCode(code) : '';
-    }
-    const parts = children.map(render);
-    if (mode === 'message') return messagePart(element, parts);
-    return parts.join(type === 'rich_text_list' ? '\n' : '');
-  }
+  if (children.length > 0) return renderChildren(element, type, children, mode);
 
   // Preserve text from an unfamiliar element type rather than silently
   // dropping it if Slack extends the undocumented response shape.
   return stringField(element, 'text') ?? '';
+}
+
+// The "element with children" branch of `richTextValue`. Recursion goes back
+// through `richTextValue` so both modes keep one entry point.
+function renderChildren(
+  element: Record<string, unknown>,
+  type: string,
+  children: unknown[],
+  mode: 'plain' | 'message',
+): string {
+  if (mode === 'message' && type === 'rich_text_preformatted') {
+    const code = richTextValue(children);
+    return code ? fencedCode(code) : '';
+  }
+  const parts = children.map((child) => richTextValue(child, mode));
+  if (mode === 'message') return messagePart(element, parts);
+  return parts.join(type === 'rich_text_list' ? '\n' : '');
 }
 
 export function extractDraftText(blocks: Array<Record<string, unknown>> = []): string {

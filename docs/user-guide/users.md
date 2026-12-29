@@ -118,8 +118,8 @@ or the command refuses and changes nothing.
 `--json` prints `{ status_text, status_emoji, status_expiration }` with
 `status_expiration` set to `0`.
 
-A user token (`xoxp`) or a browser session can set the status. A bot token
-(`xoxb`) cannot. It fails with `unsupported_auth_type` before any Slack call.
+A user token (`xoxp`) with the `users.profile:write` scope, or a browser
+session, can set the status. A bot token (`xoxb`) cannot. It fails with `unsupported_auth_type` before any Slack call.
 Sign in with `slackcli auth login` (a user token) or `slackcli auth login-auto`.
 
 `users list --status` is a different thing. It filters account state (`active`,

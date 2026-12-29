@@ -18,8 +18,8 @@ The writing commands support it too — `messages send`, `messages edit`, `messa
 `messages delete-scheduled`, `emoji add`, `emoji remove`, `canvas create`, `canvas edit`, the `saved` write verbs
 (`add`, `update`, `complete`, `reopen`, `remove`), the `usergroups` write verbs (`create`, `update`, `add`,
 `remove`, `enable`, `disable`), the `conversations` membership write/self
-verbs (`members add`, `members remove`, `join`, `leave`), and
-`conversations mark-read` — where it returns the
+verbs (`members add`, `members remove`, `join`, `leave`),
+`conversations mark-read`, and `users set-status` and `users clear-status` — where it returns the
 identity of what was just written instead of the human success line.
 
 JSON goes to **stdout**. Progress spinners, warnings, error messages, and the
@@ -142,8 +142,9 @@ Every command that changes something in Slack takes `--dry-run`:
 `conversations members add`, `members remove`, `join`, `leave`, `mark-read`;
 `emoji add`, `remove`;
 `saved add`, `update`, `complete`, `reopen`, `remove`;
-`canvas create`, `edit`; and
-`usergroups create`, `update`, `add`, `remove`, `enable`, `disable`.
+`canvas create`, `edit`;
+`usergroups create`, `update`, `add`, `remove`, `enable`, `disable`; and
+`users set-status`, `clear-status`.
 
 A dry run does everything except the write: it picks the workspace, resolves
 the target, reads `--message-file` and parses `--blocks`, runs every check the
@@ -178,7 +179,8 @@ With `--json` the preview is one object on stdout:
   `mark conversation read`, `add emoji`, `add emoji alias`, `remove emoji`,
   `add saved item`, `update saved item`, `complete saved item`, `reopen saved item`, `remove saved item`,
   `create user group`, `update user group`, `add user group members`,
-  `remove user group members`, `enable user group`, `disable user group`.
+  `remove user group members`, `enable user group`, `disable user group`,
+  `set status`, `clear status`.
 - `workspace.profile` is the profile key the workspace is stored under. With a
   [token from the environment](authentication.md#5-a-token-from-the-environment-nothing-stored)
   nothing is stored, and it is the variable's name (`SLACKCLI_TOKEN` or
@@ -186,7 +188,8 @@ With `--json` the preview is one object on stdout:
 - `target.kind` is `channel`, `user` (a DM, which a dry run does not open),
   `group_dm` (a multi-person DM from `messages send --users`, carrying the user
   set as `ids` instead of a single `id`, with no name lookup),
-  `message` (with `ts`), `draft`, `scheduled_message`, `emoji` or `usergroup`. `thread_ts` is set for a
+  `message` (with `ts`), `draft`, `scheduled_message`, `emoji`, `usergroup` or
+  `profile` (your own profile status, `name` only, no `id`). `thread_ts` is set for a
   thread reply. `name` (`#channel`, `@user`, the group's name) is looked up
   for display and left out when the lookup fails.
 - `payload` is exactly what would be sent: the message `text` and `blocks`;
@@ -201,7 +204,8 @@ With `--json` the preview is one object on stdout:
   seconds, `0` for none) and, to complete or reopen, `mark` of a saved item; the `add` or
   `remove` user IDs for a channel; for a user group, the fields to set, or
   `{ added, removed, next, noop }` where `next` is the full member list the
-  write would send. `team` appears when `--team` is passed.
+  write would send; `status_text`, `status_emoji` and `status_expiration`
+  (always `0`) for a profile status. `team` appears when `--team` is passed.
 
 A dry run may make read calls (resolving a user group, reading its members,
 loading a draft, finding a scheduled message, naming the target) but no write call. A failure is the real

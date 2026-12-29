@@ -18,8 +18,8 @@ The writing commands support it too — `messages send`, `messages edit`, `messa
 `messages delete-scheduled`, `emoji add`, `emoji remove`, `canvas create`, `canvas edit`, the `saved` write verbs
 (`add`, `update`, `complete`, `reopen`, `remove`), the `usergroups` write verbs (`create`, `update`, `add`,
 `remove`, `enable`, `disable`), the `conversations` membership write/self
-verbs (`members add`, `members remove`, `join`, `leave`), and
-`conversations mark-read` — where it returns the
+verbs (`members add`, `members remove`, `join`, `leave`),
+`conversations mark-read`, and `users set-status` and `users clear-status` — where it returns the
 identity of what was just written instead of the human success line.
 
 JSON goes to **stdout**. Progress spinners, warnings, error messages, and the
@@ -142,8 +142,9 @@ Every command that changes something in Slack takes `--dry-run`:
 `conversations members add`, `members remove`, `join`, `leave`, `mark-read`;
 `emoji add`, `remove`;
 `saved add`, `update`, `complete`, `reopen`, `remove`;
-`canvas create`, `edit`; and
-`usergroups create`, `update`, `add`, `remove`, `enable`, `disable`.
+`canvas create`, `edit`;
+`usergroups create`, `update`, `add`, `remove`, `enable`, `disable`; and
+`users set-status`, `clear-status`.
 
 A dry run does everything except the write: it picks the workspace, resolves
 the target, reads `--message-file` and parses `--blocks`, runs every check the
@@ -178,7 +179,8 @@ With `--json` the preview is one object on stdout:
   `mark conversation read`, `add emoji`, `add emoji alias`, `remove emoji`,
   `add saved item`, `update saved item`, `complete saved item`, `reopen saved item`, `remove saved item`,
   `create user group`, `update user group`, `add user group members`,
-  `remove user group members`, `enable user group`, `disable user group`.
+  `remove user group members`, `enable user group`, `disable user group`,
+  `set status`, `clear status`.
 - `workspace.profile` is the profile key the workspace is stored under. With a
   [token from the environment](authentication.md#5-a-token-from-the-environment-nothing-stored)
   nothing is stored, and it is the variable's name (`SLACKCLI_TOKEN` or
@@ -186,7 +188,8 @@ With `--json` the preview is one object on stdout:
 - `target.kind` is `channel`, `user` (a DM, which a dry run does not open),
   `group_dm` (a multi-person DM from `messages send --users`, carrying the user
   set as `ids` instead of a single `id`, with no name lookup),
-  `message` (with `ts`), `draft`, `scheduled_message`, `emoji` or `usergroup`. `thread_ts` is set for a
+  `message` (with `ts`), `draft`, `scheduled_message`, `emoji`, `usergroup` or
+  `profile` (your own profile status, `name` only, no `id`). `thread_ts` is set for a
   thread reply. `name` (`#channel`, `@user`, the group's name) is looked up
   for display and left out when the lookup fails.
 - `payload` is exactly what would be sent: the message `text` and `blocks`;
@@ -201,7 +204,8 @@ With `--json` the preview is one object on stdout:
   seconds, `0` for none) and, to complete or reopen, `mark` of a saved item; the `add` or
   `remove` user IDs for a channel; for a user group, the fields to set, or
   `{ added, removed, next, noop }` where `next` is the full member list the
-  write would send. `team` appears when `--team` is passed.
+  write would send; `status_text`, `status_emoji` and `status_expiration`
+  (always `0`) for a profile status. `team` appears when `--team` is passed.
 
 A dry run may make read calls (resolving a user group, reading its members,
 loading a draft, finding a scheduled message, naming the target) but no write call. A failure is the real
@@ -250,7 +254,7 @@ failure line is left out, so that last line parses on its own:
 | `invalid_input` | A flag, argument, link or file the command cannot use (`--limit 0`, an ambiguous `--workspace`, a channel name or handle that matches more than one ID, bad `--blocks` JSON, a missing `--file`, a draft `send-draft` cannot send, a `--at` or `--in` that is unreadable, in the past or more than 120 days ahead (also Slack's `time_in_past`, `time_too_far`), a non-text file for `files read`, a file that is not an audio or video clip for `files transcript`, `invalid_ts`, …) | Fix the input |
 | `network` | Slack could not be reached, answered with a 5xx, or failed to return usable upload IDs or process an image broadcast in time | Retry. If `file_ids` is present, check Slack for the message and uploads first |
 | `confirmation_required` | A write needs `--yes` when stdin is not a terminal, or the prompt was declined | Pass `--yes` once the write is confirmed |
-| `unsupported_auth_type` | The command needs the other auth type: drafts need browser auth, scheduled messages and the canvas sections, create and edit commands need an app token; Slack's `not_allowed_token_type` | Use a profile of the other type |
+| `unsupported_auth_type` | The command needs the other auth type: drafts need browser auth, scheduled messages and the canvas sections, create and edit commands need an app token; `users set-status` and `users clear-status` reject a bot token (`xoxb`) because it cannot set a person's status; Slack's `not_allowed_token_type` | Use a profile of the other type. For profile status, use a user token (`xoxp`) or a browser session |
 | `unknown` | Anything else | Read `message` |
 
 ```bash

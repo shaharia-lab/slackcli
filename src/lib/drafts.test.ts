@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   extractDraftText,
+  extractMessageText,
   fetchDrafts,
   findActiveDraft,
   loadActiveDraft,
@@ -114,6 +115,43 @@ describe('extractDraftText', () => {
     }]);
 
     expect(text).toBe('#general @someone tomorrow kept');
+  });
+});
+
+describe('rich text rendering in plain and message mode', () => {
+  const section = (...elements: unknown[]) => ({ type: 'rich_text_section', elements });
+  const text = (value: string, style?: Record<string, boolean>) => ({ type: 'text', text: value, ...(style ? { style } : {}) });
+  const rich = (...elements: unknown[]) => [{ type: 'rich_text', elements }];
+  const preformatted = (...elements: unknown[]) => ({ type: 'rich_text_preformatted', elements });
+
+  const nestedList = {
+    type: 'rich_text_list',
+    style: 'ordered',
+    offset: 2,
+    elements: [
+      section(text('first')),
+      section(
+        text('second '),
+        { type: 'rich_text_list', style: 'bullet', elements: [section(text('inner a')), section(text('inner b'))] },
+      ),
+      section(),
+    ],
+  };
+
+  it.each([
+    ['a nested list', rich(nestedList), 'first\nsecond inner a\ninner b\n', '3. first\n4. second • inner a\n• inner b'],
+    ['a preformatted block with a trailing newline', rich(preformatted(text('let x = 1;\n', { bold: true }))), 'let x = 1;\n', '```\nlet x = 1;\n```'],
+    ['a preformatted block without a trailing newline', rich(preformatted(text('a'), text('b', { code: true }))), 'ab', '```\nab\n```'],
+    ['an empty preformatted block', rich(section(text('before')), preformatted(text('')), section(text('after'))), 'beforeafter', 'beforeafter'],
+    ['a preformatted block with no children', rich(preformatted(), section(text('x'))), 'x', 'x'],
+    ['an unknown element type with text', rich(section({ type: 'future_element', text: 'kept' }, text(' end', { italic: true }))), 'kept end', 'kept_ end_'],
+    ['an unknown element type without text', rich(section({ type: 'future_element' }, text('only'))), 'only', 'only'],
+    ['an unknown element type with children', rich({ type: 'future_container', text: 'ignored', elements: [text('child')] }), 'child', 'child'],
+    ['a leaf type that also carries children', rich(section({ type: 'text', text: 'leaf', elements: [text('child')] })), 'leaf', 'leaf'],
+    ['a quote', rich({ type: 'rich_text_quote', elements: [text('q1\nq2')] }), 'q1\nq2', '> q1\n> q2'],
+  ])('renders %s', (_name, blocks, plain, message) => {
+    expect(extractDraftText(blocks)).toBe(plain);
+    expect(extractMessageText(blocks)).toBe(message);
   });
 });
 

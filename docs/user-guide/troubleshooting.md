@@ -58,8 +58,11 @@ slackcli auth whoami --workspace=acme   # one specific profile
   the status and its hint names the fix: run `slackcli auth login-auto` again,
   which re-captures the session from the dedicated browser profile, often
   without a new sign-in, or import a fresh cURL command with
-  `slackcli auth parse-curl`. Other commands failing the same way print the
-  same hint, and under `--json` report code `auth_failed` with it as `hint`.
+  `slackcli auth parse-curl`. `whoami` and `list --check` only report this;
+  other commands on a `login-auto` profile first renew the session and retry
+  once ([automatic renewal](authentication.md#2-automatic-browser-login-easiest)).
+  When that is off or fails they print the same hint, and under `--json` report
+  code `auth_failed` with it as `hint`.
 
 It also shows which profile was selected and by what (`--workspace`,
 `SLACKCLI_WORKSPACE`, or the stored default), which settles "am I pointed at the
@@ -91,9 +94,10 @@ deleted: log in to that workspace again. Details in
 
 **Browser tokens**
 
-- They expire with your browser session. Refresh with
-  `slackcli auth login-auto --headless`, or re-run `parse-curl` / `login-browser`
-  with fresh values.
+- They expire with your browser session. A `login-auto` profile renews itself
+  when Slack refuses it, unless `SLACKCLI_AUTO_REFRESH=0`; if a command still
+  fails, refresh with `slackcli auth login-auto --headless`, or re-run
+  `parse-curl` / `login-browser` with fresh values.
 - The workspace URL must be `https://yourteam.slack.com`.
 - If using SlackCLI signs you out of the desktop app or the browser, log in
   again with `slackcli auth login-auto` or `auth parse-curl`, so SlackCLI uses

@@ -192,6 +192,13 @@ When you add a feature that only one auth type can support, follow this shape:
 implement the capable path, degrade or fail loudly on the other, and say so in
 the command's `--help` text and in the [user guide](../user-guide/README.md).
 
+A method can also refuse one token type while both auth types share the call.
+`setOwnStatus` sends `users.profile.set` on both paths, but Slack does not let a
+bot token (`xoxb`) change a person's status, so `requireOwnProfileWrite()`
+throws `UnsupportedAuthTypeError` for it before any call. The commands run that
+check before a dry run's preview too, so the preview fails the way the write
+would.
+
 ## Workspace storage
 
 `src/lib/workspaces.ts` owns `~/.config/slackcli/workspaces.json` (file `0600`

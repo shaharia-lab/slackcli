@@ -49,6 +49,7 @@ They hold no Slack API knowledge.
 | `saved.ts` | `list`, `add`, `update`, `complete`, `reopen`, `remove` |
 | `search.ts` | `messages`, `channels`, `people` |
 | `update.ts` | (default action), `check` |
+| `users.ts` | `info`, `list`, `set-status`, `clear-status` |
 
 ## `src/lib/`
 

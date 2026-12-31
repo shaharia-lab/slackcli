@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **A refused browser session is renewed and the command retried once**: when Slack answers a browser-profile request with HTTP 401 or 403, SlackCLI runs the same headless capture as `auth login-auto --headless` for that workspace, saves the fresh credentials and repeats the request once, so an expired `dbd` cookie no longer fails the command. It applies only to profiles `login-auto` created, with the browser profile directory present; `parse-curl`, `login-browser` and app-token profiles fail as before, as does a profile whose own Slack session has really expired (`auth_failed`, with the `login-auto` hint). Parallel commands share one browser launch through a lock file next to the profile. A one-line notice goes to stderr on a terminal. Set `SLACKCLI_AUTO_REFRESH=0` to turn it off (#611)
+- **`users set-status` and `users clear-status`**: set or clear your own profile status (the text and emoji beside your name) through Slack's `users.profile.set`. `set-status` takes `--text` and `--emoji` (both required; an empty string clears that one field). `clear-status` sets both to empty. The status does not expire. Both take `--dry-run`, `--yes`, `--json` and `--workspace`. A user token (`xoxp`) or a browser session works. A bot token (`xoxb`) fails with `unsupported_auth_type` before any call. Read a status with `users info <id> --json` (`profile.status_text` and `profile.status_emoji`). `users list --status` is unchanged and still means account state (#502)
+
+### Fixed
+- `conversations read` and `conversations get` now show rich text and fenced code even when the notification text contains only a summary (#617)
 
 ## [0.21.1] - 2026-12-19
 

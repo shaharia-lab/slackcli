@@ -94,8 +94,9 @@ Read [references/commands.md](references/commands.md) before choosing commands.
   from `--json` output. Pasted Slack URLs also work; `--permalink` targets one
   message or its thread.
 - Confirm before anything visible to others: send, edit, react, unreact, draft, schedule,
-  upload, any `usergroups` write. Show target and text, get a yes, then run. Add
-  `--yes` to `usergroups` writes only after that confirmation.
+  upload, any `usergroups` write, `users set-status|clear-status`. Show target and text,
+  get a yes, then run. Add `--yes` to `usergroups` and status writes only after that
+  confirmation.
 - Unsure of the target or text? Run the same command with `--dry-run --json`
   first: it resolves and validates everything, writes nothing, never prompts,
   and returns `{dry_run, action, workspace, target, payload}`. Show that to the

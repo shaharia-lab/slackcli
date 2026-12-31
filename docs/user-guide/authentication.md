@@ -141,8 +141,9 @@ request.
   Profiles from `parse-curl`, `login-browser` or an app token have nothing to
   renew from and fail as before.
 - If the profile's own Slack session has expired or was signed out, the capture
-  fails and the command ends with `auth_failed` and the hint to run
-  `login-auto` without `--headless`.
+  fails, after waiting up to a minute for a session that never appears, and the
+  command ends with `auth_failed` and the hint to run `login-auto` without
+  `--headless`.
 - Commands running at the same time share one browser launch: the others wait
   on a lock file beside the profile directory and reuse the new credentials.
 - Set `SLACKCLI_AUTO_REFRESH=0` (or `false`, `off`, `no`) to turn it off, for

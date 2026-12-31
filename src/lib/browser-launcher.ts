@@ -760,7 +760,7 @@ async function stampSentinel(profileDir: string): Promise<void> {
  * satisfies a mere existence test and would let the guard delete a tree we
  * never created.
  */
-async function isOwnedProfile(target: string): Promise<boolean> {
+export async function isOwnedProfile(target: string): Promise<boolean> {
   try {
     const dir = await lstat(target);
     if (!dir.isDirectory()) return false;

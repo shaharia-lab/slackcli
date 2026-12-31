@@ -2566,3 +2566,146 @@ describe('SlackClient Later-list writes (#436)', () => {
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+describe('SlackClient session refresh (#611)', () => {
+  const stale = {
+    workspace_id: 'T123',
+    workspace_name: 'Acme',
+    auth_type: 'browser',
+    xoxd_token: 'xoxd-old',
+    xoxc_token: 'xoxc-old',
+    workspace_url: 'https://acme.slack.com',
+  } as const;
+  const fresh = { ...stale, xoxd_token: 'xoxd-new', xoxc_token: 'xoxc-new' };
+  const noPacing = () => new RateLimiter({ minIntervalMs: 0, maxConcurrent: 8 });
+
+  // Answers 403 to the old session and `ok` to the new one, recording what was sent.
+  function slack(status = 403) {
+    const sent: Array<{ method: string; xoxc: string | null; cookie: string | null }> = [];
+    globalThis.fetch = (async (input, init) => {
+      const xoxc = new URLSearchParams(String(init?.body)).get('token');
+      sent.push({
+        method: String(input).split('/api/')[1]!,
+        xoxc,
+        cookie: new Headers(init?.headers).get('Cookie'),
+      });
+      return xoxc === 'xoxc-new' ? Response.json({ ok: true, ts: '1.2' }) : new Response('denied', { status });
+    }) as typeof fetch;
+    return sent;
+  }
+
+  function client(refreshSession?: (config: unknown) => Promise<unknown>) {
+    return new SlackClient({ ...stale }, {
+      rateLimiter: noPacing(),
+      sleep: async () => {},
+      ...(refreshSession ? { refreshSession: refreshSession as never } : {}),
+    });
+  }
+
+  it('repeats the call once with the refreshed credentials', async () => {
+    const sent = slack();
+    const seen: unknown[] = [];
+    const c = client(async (config) => { seen.push(config); return fresh; });
+
+    await expect(c.getUserInfo('U1')).resolves.toMatchObject({ ok: true });
+
+    expect(seen).toEqual([stale]);
+    expect(sent.map((s) => [s.xoxc, s.cookie])).toEqual([
+      ['xoxc-old', 'd=xoxd-old'],
+      ['xoxc-new', 'd=xoxd-new'],
+    ]);
+  });
+
+  it('keeps using the refreshed credentials for later calls without refreshing again', async () => {
+    const sent = slack();
+    let refreshes = 0;
+    const c = client(async () => { refreshes += 1; return fresh; });
+
+    await c.getUserInfo('U1');
+    await c.getUserInfo('U2');
+
+    expect(refreshes).toBe(1);
+    expect(sent.map((s) => s.xoxc)).toEqual(['xoxc-old', 'xoxc-new', 'xoxc-new']);
+  });
+
+  it('repeats a write, because Slack refused the session before acting on it', async () => {
+    const sent = slack();
+    const c = client(async () => fresh);
+
+    await expect(c.postMessage('C123', 'hello')).resolves.toMatchObject({ ok: true });
+
+    expect(sent.map((s) => s.method)).toEqual(['chat.postMessage', 'chat.postMessage']);
+  });
+
+  it('fails with the original session error when nothing could be refreshed', async () => {
+    const sent = slack(401);
+    const c = client(async () => null);
+
+    const error = await c.getUserInfo('U1').catch((err) => err);
+
+    expect(error).toBeInstanceOf(SlackTransportError);
+    expect(error.sessionRejected).toBe(true);
+    expect(error.httpStatus).toBe(401);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('tries the refresh only once per call, even when the new session is refused too', async () => {
+    const sent = slack();
+    let refreshes = 0;
+    const c = client(async () => { refreshes += 1; return { ...fresh, xoxc_token: 'xoxc-still-bad' }; });
+
+    const error = await c.getUserInfo('U1').catch((err) => err);
+
+    expect(error.sessionRejected).toBe(true);
+    expect(refreshes).toBe(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it.each([400, 404, 429, 500, 503])('does not refresh on HTTP %p', async (status) => {
+    slack(status);
+    let refreshes = 0;
+    const c = new SlackClient({ ...stale }, {
+      rateLimiter: noPacing(),
+      sleep: async () => {},
+      retry: { maxRetries: 0 },
+      refreshSession: async () => { refreshes += 1; return fresh; },
+    });
+
+    await expect(c.getUserInfo('U1')).rejects.toBeInstanceOf(SlackTransportError);
+    expect(refreshes).toBe(0);
+  });
+
+  it('does not refresh on a Slack error code such as channel_not_found', async () => {
+    globalThis.fetch = (async () => Response.json({ ok: false, error: 'channel_not_found' })) as unknown as typeof fetch;
+    let refreshes = 0;
+    const c = client(async () => { refreshes += 1; return fresh; });
+
+    await expect(c.getConversationInfo('C1')).rejects.toThrow('channel_not_found');
+    expect(refreshes).toBe(0);
+  });
+
+  it('never refreshes a standard token, whose HTTP 401 is not a browser session', async () => {
+    let refreshes = 0;
+    const c = new SlackClient({
+      workspace_id: 'T123', workspace_name: 'Acme', auth_type: 'standard', token: 'xoxb-test', token_type: 'bot',
+    }, {
+      rateLimiter: noPacing(),
+      refreshSession: async () => { refreshes += 1; return fresh; },
+    });
+    (c as unknown as { webClient: { apiCall: () => Promise<unknown> } }).webClient = {
+      apiCall: async () => {
+        throw Object.assign(new Error('401'), { code: 'slack_webapi_http_error', statusCode: 401 });
+      },
+    };
+
+    await expect(c.testAuth()).rejects.toBeInstanceOf(SlackTransportError);
+    expect(refreshes).toBe(0);
+  });
+
+  it('behaves as before when no refresher is given', async () => {
+    const sent = slack();
+    const error = await client().getUserInfo('U1').catch((err) => err);
+    expect(error.sessionRejected).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+});

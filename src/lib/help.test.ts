@@ -218,6 +218,7 @@ describe('renderRootFooter', () => {
       'SLACKCLI_LOG_DIR',
       'SLACKCLI_BROWSER',
       'SLACKCLI_BROWSER_PROFILE',
+      'SLACKCLI_AUTO_REFRESH',
       'SLACKCLI_NO_UPDATE_NOTIFIER',
       '--json',
       'slackcli <command> --help',

@@ -134,6 +134,25 @@ and every other call keeps flowing. Retries are logged at `info` with the
 method, attempt, wait and HTTP status only. `SlackClientOptions` takes `sleep`
 and `retry` overrides for tests.
 
+### Session refresh (browser auth)
+
+A browser request Slack refuses with HTTP 401/403 (`sessionRejected`) is not
+retried by the policy above. When `getAuthenticatedClient()` built the client
+for a stored profile it passes a `refreshSession` function
+(`storedProfileRefresher()` in `auth.ts`, built by `createSessionRefresher()` in
+`session-refresh.ts`), and `request()` calls it once per call. It runs the
+headless capture of `login-auto --headless` for that workspace, re-reads the
+saved profile, and the client swaps to those credentials and repeats the call.
+Writes included: Slack refused the session before acting on the request.
+`slack-client.ts` only sees the injected function, so it does not import
+`auth.ts`; clients built without one, in tests, for login verification and from
+an env token, never refresh. It is skipped when `SLACKCLI_AUTO_REFRESH=0`, when
+the owned browser profile directory is missing, and for standard tokens. One
+capture per profile runs at a time: a shared promise inside the process and a
+lock file (`<profile dir>.refresh.lock`, cleared after 3 minutes) across
+processes, after which a waiting process reuses the credentials the first one
+saved. A failed capture leaves the original `auth_failed` error.
+
 ### Authentication failures
 
 Both transports report Slack's refusal of the credentials as an `ok:false`

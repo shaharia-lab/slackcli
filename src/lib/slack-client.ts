@@ -86,6 +86,15 @@ export interface ExternalUploadCompleteResponse {
 const logger = getLogger(['slackcli', 'slack-client']);
 const sdkLogger = getLogger(['slackcli', 'slack-web-api']);
 
+// Where one browser call stands across its attempts: the attempt number and
+// the backoff spent so far (both read by `decideRetry`), and whether its one
+// session renewal has been used.
+interface RetryState {
+  attempt: number;
+  waitedMs: number;
+  refreshed: boolean;
+}
+
 // Details a transport learns about one call, for the request log line.
 interface CallMeta {
   httpStatus?: number;
@@ -554,47 +563,61 @@ export class SlackClient {
       return this.rateLimiter.run(() => this.attempt(method, params, 1));
     }
 
-    let waitedMs = 0;
-    let attempt = 1;
-    let refreshed = false;
+    const state: RetryState = { attempt: 1, waitedMs: 0, refreshed: false };
     while (true) {
       try {
-        return await this.rateLimiter.run(() => this.attempt(method, params, attempt));
+        return await this.rateLimiter.run(() => this.attempt(method, params, state.attempt));
       } catch (error: unknown) {
-        if (!(error instanceof SlackTransportError)) throw error;
-        // Slack refused the session before acting on the call, so repeating it
-        // once with fresh credentials cannot apply a write twice. Outside the
-        // limiter and the backoff budget, like a retry wait.
-        if (error.sessionRejected && !refreshed && this.refreshSession && this.config.auth_type === 'browser') {
-          refreshed = true;
-          const fresh = await this.refreshSession(this.config);
-          if (fresh) {
-            this.config = fresh;
-            continue;
-          }
-        }
-        const decision = decideRetry({
-          method,
-          status: error.httpStatus,
-          networkError: error.networkError,
-          retryAfterMs: error.retryAfterMs,
-          attempt,
-          waitedMs,
-        }, this.retryOptions);
-        if (!decision.retry) throw error;
-
-        logger.info('Slack API {method} retrying in {wait_ms} ms', {
-          method,
-          auth_type: this.config.auth_type,
-          attempt,
-          wait_ms: decision.waitMs,
-          http_status: error.httpStatus,
-        });
-        await this.sleep(decision.waitMs);
-        waitedMs += decision.waitMs;
-        attempt += 1;
+        await this.recoverFromFailure(method, error, state);
       }
     }
+  }
+
+  // Decides what follows a failed browser attempt: returns to try again, or
+  // rethrows the error. A non-transport error is rethrown untouched. A refused
+  // session is renewed once; otherwise `decideRetry` picks the backoff, which
+  // is logged and slept out here, between limiter slots.
+  private async recoverFromFailure(method: string, error: unknown, state: RetryState): Promise<void> {
+    if (!(error instanceof SlackTransportError)) throw error;
+    if (await this.renewSessionOnce(error, state)) return;
+
+    const decision = decideRetry({
+      method,
+      status: error.httpStatus,
+      networkError: error.networkError,
+      retryAfterMs: error.retryAfterMs,
+      attempt: state.attempt,
+      waitedMs: state.waitedMs,
+    }, this.retryOptions);
+    if (!decision.retry) throw error;
+
+    logger.info('Slack API {method} retrying in {wait_ms} ms', {
+      method,
+      auth_type: this.config.auth_type,
+      attempt: state.attempt,
+      wait_ms: decision.waitMs,
+      http_status: error.httpStatus,
+    });
+    await this.sleep(decision.waitMs);
+    state.waitedMs += decision.waitMs;
+    state.attempt += 1;
+  }
+
+  // Slack refused the session before acting on the call, so repeating it
+  // once with fresh credentials cannot apply a write twice. Outside the
+  // limiter and the backoff budget, like a retry wait: `attempt` and
+  // `waitedMs` are left alone. Returns true when fresh credentials are in
+  // place; a refresher that finds none leaves the call to `decideRetry`.
+  private async renewSessionOnce(error: SlackTransportError, state: RetryState): Promise<boolean> {
+    if (error.sessionRejected && !state.refreshed && this.refreshSession && this.config.auth_type === 'browser') {
+      state.refreshed = true;
+      const fresh = await this.refreshSession(this.config);
+      if (fresh) {
+        this.config = fresh;
+        return true;
+      }
+    }
+    return false;
   }
 
   // One attempt of one call, run inside a rate-limiter slot.

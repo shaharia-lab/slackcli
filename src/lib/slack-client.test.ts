@@ -2702,6 +2702,64 @@ describe('SlackClient session refresh (#611)', () => {
     expect(refreshes).toBe(0);
   });
 
+  // Answers each call with the next scripted status (200 = ok), recording the
+  // xoxc token it carried and every backoff the client slept out.
+  function scripted(statuses: number[], maxRetries: number) {
+    const sent: Array<string | null> = [];
+    const waits: number[] = [];
+    let refreshes = 0;
+    globalThis.fetch = (async (_input, init) => {
+      sent.push(new URLSearchParams(String(init?.body)).get('token'));
+      const status = statuses.shift() ?? 500;
+      if (status === 200) return Response.json({ ok: true });
+      return new Response('nope', { status, headers: status === 429 ? { 'Retry-After': '1' } : {} });
+    }) as typeof fetch;
+    const c = new SlackClient({ ...stale }, {
+      rateLimiter: noPacing(),
+      sleep: async (ms) => { waits.push(ms); },
+      retry: { maxRetries },
+      refreshSession: async () => { refreshes += 1; return fresh; },
+    });
+    return { c, sent, waits, refreshes: () => refreshes };
+  }
+
+  it('does not count the renewal against the retry budget', async () => {
+    const { c, sent, waits, refreshes } = scripted([403, 429, 200], 1);
+
+    await expect(c.getUserInfo('U1')).resolves.toMatchObject({ ok: true });
+
+    expect(refreshes()).toBe(1);
+    expect(sent).toEqual(['xoxc-old', 'xoxc-new', 'xoxc-new']);
+    expect(waits).toEqual([1000]);
+  });
+
+  it('still renews the session after a retry has been spent', async () => {
+    const { c, sent, waits, refreshes } = scripted([429, 403, 200], 1);
+
+    await expect(c.getUserInfo('U1')).resolves.toMatchObject({ ok: true });
+
+    expect(refreshes()).toBe(1);
+    expect(sent).toEqual(['xoxc-old', 'xoxc-old', 'xoxc-new']);
+    expect(waits).toEqual([1000]);
+  });
+
+  it('rethrows a non-transport error untouched, without renewing or retrying', async () => {
+    let calls = 0;
+    let refreshes = 0;
+    const boom = new TypeError('boom');
+    const c = new SlackClient({ ...stale }, {
+      rateLimiter: noPacing(),
+      sleep: async () => {},
+      refreshSession: async () => { refreshes += 1; return fresh; },
+    });
+    const browser = c as unknown as { browserRequest: () => Promise<unknown> };
+    browser.browserRequest = async () => { calls += 1; throw boom; };
+
+    await expect(c.getUserInfo('U1')).rejects.toBe(boom);
+    expect(calls).toBe(1);
+    expect(refreshes).toBe(0);
+  });
+
   it('behaves as before when no refresher is given', async () => {
     const sent = slack();
     const error = await client().getUserInfo('U1').catch((err) => err);
